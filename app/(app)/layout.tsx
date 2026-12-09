@@ -1,10 +1,8 @@
 import { Sidebar } from '@/components/layout/Sidebar'
 import { BottomBar } from '@/components/layout/BottomBar'
 import { TopBar, MobileHeader } from '@/components/layout/TopBar'
-import { QuickCaptureButton } from '@/components/shared/QuickCaptureButton'
 import { AssistantLauncher } from '@/components/assistant/AssistantLauncher'
-import { CommandPalette } from '@/components/shared/CommandPalette'
-import { QuickExpenseButton } from '@/components/finances/QuickExpenseButton'
+import { LazyOverlays } from '@/components/shared/LazyOverlays'
 import { PcReminders } from '@/components/notifications/PcReminders'
 
 export default function AppLayout({
@@ -22,11 +20,9 @@ export default function AppLayout({
                 {children}
             </main>
 
-            <CommandPalette />
             <PcReminders />
-            <QuickCaptureButton />
             <AssistantLauncher />
-            <QuickExpenseButton />
+            <LazyOverlays />
 
             <BottomBar />
         </div>

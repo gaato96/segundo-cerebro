@@ -248,9 +248,133 @@ export async function saveWeeklyReflection(weekStart: string, reflection: string
     if (error) throw error
     revalidatePath('/cierre')
     revalidatePath('/planner')
+    revalidatePath('/')
 }
 
 /** ¿Hoy es domingo? Se usa para ofrecer la revisión en el momento justo. */
 export async function isReviewDay(): Promise<boolean> {
     return getLocalDayOfWeek() === 0
+}
+
+// ============================================================
+// REVISIÓN GUIADA: soltar lo que no va a pasar y llevar las metas a "Hoy"
+// ============================================================
+
+export interface StaleTask {
+    id: string
+    title: string
+    due_date: string | null
+    /** Por qué aparece: vencida o sin movimiento hace semanas. */
+    why: 'vencida' | 'quieta'
+    days: number
+}
+
+/**
+ * Tareas que piden una decisión: vencidas o sin tocar hace 14 días o más.
+ * Las recurrentes quedan afuera (se manejan solas).
+ */
+export async function getStaleTasks(): Promise<StaleTask[]> {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return []
+    const today = getLocalDateStr()
+    const twoWeeksAgo = addDaysToDateStr(today, -14)
+
+    const { data } = await supabase
+        .from('tasks')
+        .select('id, title, due_date, updated_at, is_recurring, recurring_parent_id, parent_task_id')
+        .eq('user_id', user.id)
+        .in('status', ['Todo', 'InProgress'])
+        .is('recurring_parent_id', null)
+        .not('is_recurring', 'is', true)
+        .or(`due_date.lt.${today},updated_at.lt.${twoWeeksAgo}T00:00:00-03:00`)
+        .order('due_date', { ascending: true, nullsFirst: false })
+        .limit(30)
+
+    const dayMs = 86_400_000
+    const diff = (a: string, b: string) => Math.max(0, Math.round((new Date(`${a}T00:00:00`).getTime() - new Date(`${b}T00:00:00`).getTime()) / dayMs))
+
+    return (data || [])
+        .filter((t: any) => !t.parent_task_id)
+        .map((t: any) => {
+            const due = t.due_date ? String(t.due_date).slice(0, 10) : null
+            const overdue = !!due && due < today
+            return {
+                id: t.id,
+                title: t.title,
+                due_date: due,
+                why: overdue ? 'vencida' : 'quieta',
+                days: overdue ? diff(today, due!) : diff(today, String(t.updated_at).slice(0, 10))
+            } as StaleTask
+        })
+        .slice(0, 12)
+}
+
+/**
+ * Decide qué pasa con una tarea estancada:
+ * - soltar: se cancela (sale de todas las listas, queda en el historial).
+ * - semana: vuelve al backlog con fecha límite el lunes que viene.
+ * - mantener: se queda como está y deja de aparecer acá por dos semanas.
+ */
+export async function triageStaleTask(id: string, action: 'soltar' | 'semana' | 'mantener') {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { error: 'No autorizado' }
+
+    const now = new Date().toISOString()
+    const nextMonday = addDaysToDateStr(await getWeekStart(), 7)
+    const update =
+        action === 'soltar' ? { status: 'Cancelled', updated_at: now }
+            : action === 'semana' ? { due_date: nextMonday, planned_date: null, updated_at: now }
+                : { updated_at: now, ...(await keepDue(supabase, user.id, id)) }
+
+    const { error } = await supabase.from('tasks').update(update).eq('id', id).eq('user_id', user.id)
+    if (error) return { error: error.message }
+    revalidatePath('/')
+    revalidatePath('/tasks')
+    revalidatePath('/cierre')
+    return { success: true }
+}
+
+/** Mantener una vencida sin moverle la fecha la haría volver mañana: pasa a hoy. */
+async function keepDue(supabase: any, uid: string, id: string) {
+    const { data } = await supabase.from('tasks').select('due_date').eq('id', id).eq('user_id', uid).maybeSingle()
+    const today = getLocalDateStr()
+    return data?.due_date && String(data.due_date).slice(0, 10) < today ? { due_date: today } : {}
+}
+
+export interface WeekContext {
+    /** Metas que te pusiste en la última revisión, para tenerlas a la vista. */
+    goals: string | null
+    /** Revisión pendiente: el domingo, la de esta semana; el lunes, la de la anterior. */
+    pendingReview: { weekStart: string } | null
+}
+
+export async function getWeekContext(today: string): Promise<WeekContext> {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { goals: null, pendingReview: null }
+
+    const current = await getWeekStart(today)
+    const previous = addDaysToDateStr(current, -7)
+    const { data } = await supabase
+        .from('weekly_plans')
+        .select('week_start_date, weekly_goals, reflection, reviewed_at')
+        .eq('user_id', user.id)
+        .in('week_start_date', [previous, current])
+
+    const byWeek = new Map((data || []).map((r: any) => [String(r.week_start_date).slice(0, 10), r]))
+    const prev = byWeek.get(previous)
+    const cur = byWeek.get(current)
+    const reviewed = (r: any) => !!(r?.reflection || r?.weekly_goals)
+
+    const [y, m, d] = today.split('-').map(Number)
+    const dow = new Date(y, m - 1, d).getDay()
+    let pendingReview: WeekContext['pendingReview'] = null
+    if (dow === 0 && !reviewed(cur)) pendingReview = { weekStart: current }
+    else if (dow === 1 && !reviewed(prev)) pendingReview = { weekStart: previous }
+
+    // El domingo ya se escriben las de la semana que viene: se muestran desde ahí.
+    const goals = (dow === 0 && cur?.weekly_goals) ? cur.weekly_goals : prev?.weekly_goals || null
+    return { goals: goals ? String(goals).trim() || null : null, pendingReview }
 }

@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
     let supabaseResponse = NextResponse.next({
         request,
     })
@@ -61,6 +61,7 @@ export const config = {
         //   si no el navegador recibe el HTML del login y falla el register().
         // - api/notifications/cron: se autentica con CRON_SECRET, no con cookie de sesión.
         // - pdfjs: worker y recursos estáticos del lector de libros.
-        '/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|push-sw.js|workbox-.*|pdfjs/|api/notifications/cron|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        // - api/ping: el despertador que llama pg_cron, sin sesión.
+        '/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|push-sw.js|workbox-.*|pdfjs/|api/notifications/cron|api/ping|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
     ],
 }

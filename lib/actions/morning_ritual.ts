@@ -254,6 +254,21 @@ export async function planTasksForDay(taskIds: string[], dateStr: string) {
     return { success: true }
 }
 
+/**
+ * Acepta de un toque el foco que propuso el Copiloto desde "Hoy": deja las
+ * tareas planificadas para el día y guarda el ritual como hecho, lo mismo que
+ * terminar "Planificar el día" a mano.
+ */
+export async function acceptFocusPlan(dateStr: string, dailyObjective: string, taskIds: string[]) {
+    const ids = taskIds.slice(0, 3)
+    if (!ids.length) return { error: 'No hay tareas para el foco.' }
+    const planned = await planTasksForDay(ids, dateStr)
+    if ('error' in planned && planned.error) return { error: planned.error }
+    const saved = await saveRitualLog(dateStr, dailyObjective, undefined, ids)
+    if ('error' in saved && saved.error) return { error: saved.error }
+    return { success: true }
+}
+
 /** Crea una tarea ya planificada para el día y la devuelve (para elegirla como foco). */
 export async function createTaskForDay(title: string, dateStr: string) {
     const supabase = await createClient()

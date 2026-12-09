@@ -284,6 +284,19 @@ export async function syncRecurringTasks(userId?: string, force = false) {
     if (!force && lastSyncByUser.get(currentUserId) === todayStr) return
     lastSyncByUser.set(currentUserId, todayStr)
 
+    // La memoria de arriba se pierde cada vez que Vercel levanta un servidor
+    // nuevo. La fecha guardada en el perfil la comparten todos: si hoy ya se
+    // sincronizó, alcanza con una consulta. Sin la migración 029, la consulta
+    // falla y se sincroniza como antes.
+    if (!force) {
+        const { data: prof, error } = await supabase
+            .from('profiles')
+            .select('last_recurring_sync')
+            .eq('id', currentUserId)
+            .maybeSingle()
+        if (!error && prof?.last_recurring_sync === todayStr) return
+    }
+
     // Todo en lote y en paralelo: las tareas atascadas no dependen de las
     // recurrentes, así que se resuelven a la vez. Esto corre en la primera
     // carga de cada servidor nuevo, antes de pintar "Hoy".
@@ -291,6 +304,10 @@ export async function syncRecurringTasks(userId?: string, force = false) {
         syncTemplates(supabase, currentUserId, todayStr),
         unstickOverdueTasks(supabase, currentUserId, todayStr)
     ])
+
+    // Se marca al final: si algo falló a mitad de camino, el próximo intento
+    // vuelve a sincronizar. Sin la migración 029 esto falla en silencio.
+    await supabase.from('profiles').update({ last_recurring_sync: todayStr }).eq('id', currentUserId)
 }
 
 async function syncTemplates(supabase: any, currentUserId: string, todayStr: string) {

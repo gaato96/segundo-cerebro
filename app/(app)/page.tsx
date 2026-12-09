@@ -9,6 +9,9 @@ import { StickyNotesWidget } from '@/components/dashboard/StickyNotesWidget'
 import { getStickyNotes } from '@/lib/actions/sticky_notes'
 import { TodayView } from '@/components/today/TodayView'
 import { PageShell } from '@/components/ui/kit'
+import { getWeekContext } from '@/lib/actions/weekly_review'
+import { WeekStrip } from '@/components/weekly/WeekStrip'
+import { getLocalDateStr } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,18 +28,20 @@ async function getRoutine() {
  * silencio. El indicador de arriba dice en qué parte del ciclo estás.
  */
 export default async function TodayPage() {
-    const [data, replanNudge, minimal, routine, notes] = await Promise.all([
+    const [data, replanNudge, minimal, routine, notes, week] = await Promise.all([
         getTodayData(),
         getReplanNudge().catch(() => null),
         getMinimalMode().catch(() => false),
         getRoutine().catch(() => null),
-        getStickyNotes().catch(() => [])
+        getStickyNotes().catch(() => []),
+        getWeekContext(getLocalDateStr()).catch(() => null)
     ])
     if (!data) redirect('/login')
 
     return (
         <PageShell wide>
             {replanNudge && <div className="mb-6"><ReplanNudge nudge={replanNudge} /></div>}
+            {week && (week.goals || week.pendingReview) && <div className="mb-6"><WeekStrip week={week} /></div>}
             <TodayView data={data} minimal={minimal} />
             {!minimal && <div className="mt-8"><IdealRoutineWidget routine={routine} /></div>}
             {!minimal && <div className="mt-8"><StickyNotesWidget initialNotes={notes || []} /></div>}

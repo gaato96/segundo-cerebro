@@ -8,6 +8,7 @@ import { Focus, ArrowRight, Plus, Inbox, Moon, CalendarCheck2, Target, BookOpen 
 import { updateTaskStatus } from '@/lib/actions/tasks'
 import { toggleHabitToday, type TodayData, type CycleStep } from '@/lib/actions/today'
 import { Check, Panel, SectionLabel } from '@/components/ui/kit'
+import { CopilotFocus } from '@/components/today/CopilotFocus'
 import { cn, formatCurrency } from '@/lib/utils'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -202,6 +203,7 @@ export function TodayView({ data, minimal }: { data: TodayData; minimal?: boolea
                             <Link href="/ritual" className="btn-primary mt-5 text-sm">
                                 <CalendarCheck2 className="w-4 h-4" /> Planificar el día <ArrowRight className="w-4 h-4" />
                             </Link>
+                            <CopilotFocus today={data.today} />
                         </section>
                     )}
 

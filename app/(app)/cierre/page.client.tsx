@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { Loader2, Check, Sparkles } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { saveEveningRitual } from '@/lib/actions/evening_ritual'
-import { generateWeeklyReview, saveWeeklyReflection } from '@/lib/actions/weekly_review'
+import { generateWeeklyReview, saveWeeklyReflection, type StaleTask } from '@/lib/actions/weekly_review'
+import { StaleTriage } from '@/components/weekly/StaleTriage'
 import { PageShell, PageHeader } from '@/components/ui/kit'
 import { Field, Segmented } from '@/components/ui/controls'
 import { MoodIcon } from '@/components/ui/MoodIcon'
@@ -21,6 +22,7 @@ interface Props {
     initialTab: 'dia' | 'semana'
     appDay: { date: string; calendarDate: string; isAfterMidnight: boolean; cutoffHour: number }
     daySpend: { total: number; count: number } | null
+    staleTasks: StaleTask[]
 }
 
 const RATINGS = [
@@ -33,7 +35,7 @@ const RATINGS = [
 
 export function CierrePageClient({
     ritual, dayPlan, tomorrowFocus, ritualStats,
-    weekStart, weeklyPlan, initialTab, appDay, daySpend
+    weekStart, weeklyPlan, initialTab, appDay, daySpend, staleTasks
 }: Props) {
     const router = useRouter()
     const [tab, setTab] = useState<'dia' | 'semana'>(initialTab)
@@ -128,8 +130,9 @@ export function CierrePageClient({
                     {([['Qué funcionó', review.funciono], ['Qué no', review.no_funciono], ['Para recortar', review.recortar]] as [string, string[] | undefined][]).filter(([, x]) => x?.length).map(([t, x]) => <section key={t}><h3 className="label-caps mb-2">{t}</h3><ul className="divide-y divide-hairline">{x!.map((l, i) => <li key={i} className="py-2 text-[15px] leading-relaxed">{l}</li>)}</ul></section>)}
                     {([['El patrón', review.patron], ['Foco de la semana que viene', review.foco_semana], ['El único cambio', review.un_cambio]] as [string, string | undefined][]).filter(([, x]) => x).map(([t, x]) => <section key={t}><h3 className="label-caps mb-2">{t}</h3><p className="text-[15px] leading-relaxed">{x}</p></section>)}
                 </article>}
-                <Block n={1} title="Metas de la semana que viene" hint="Tres como mucho."><textarea rows={3} value={weeklyGoals} onChange={e => setWeeklyGoals(e.target.value)} aria-label="Metas" className="field py-3 resize-y" /></Block>
-                <Block n={2} title="Tu reflexión" hint="Con tus palabras, no las de la IA."><textarea rows={5} value={reflection} onChange={e => setReflection(e.target.value)} aria-label="Reflexión" className="field py-3 resize-y" /></Block>
+                <Block n={1} title="Soltá lo que no va a pasar" hint="Vencido o quieto hace semanas. Decidí cada una: si no sacás nada, la semana que viene se repite."><StaleTriage tasks={staleTasks} /></Block>
+                <Block n={2} title="Metas de la semana que viene" hint="Tres como mucho, una por línea. Las vas a ver en Hoy toda la semana."><textarea rows={3} value={weeklyGoals} onChange={e => setWeeklyGoals(e.target.value)} aria-label="Metas" className="field py-3 resize-y" /></Block>
+                <Block n={3} title="Tu reflexión" hint="Con tus palabras, no las de la IA."><textarea rows={5} value={reflection} onChange={e => setReflection(e.target.value)} aria-label="Reflexión" className="field py-3 resize-y" /></Block>
                 <div className="pt-8 flex justify-end border-t border-hairline"><button onClick={handleSaveReflection} disabled={savingReview} className="btn-primary text-sm">{savingReview ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Guardar la revisión</button></div>
             </>}
         </PageShell>

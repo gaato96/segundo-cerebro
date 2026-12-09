@@ -1,6 +1,6 @@
 import { getEveningRitual, getEveningRitualStats } from '@/lib/actions/evening_ritual'
 import { getDayPlan } from '@/lib/actions/morning_ritual'
-import { getWeekStart, getWeeklyReview } from '@/lib/actions/weekly_review'
+import { getWeekStart, getWeeklyReview, getStaleTasks } from '@/lib/actions/weekly_review'
 import { addDaysToDateStr } from '@/lib/utils'
 import { getAppDay } from '@/lib/actions/day'
 import { getExpenseHistory } from '@/lib/actions/expenses'
@@ -14,23 +14,25 @@ const EMPTY_RITUAL_STATS = { total: 0, streak: 0, avgRating: null, doneToday: fa
 export default async function CierrePage({
     searchParams
 }: {
-    searchParams: Promise<{ tab?: string }>
+    searchParams: Promise<{ tab?: string; semana?: string }>
 }) {
-    const { tab } = await searchParams
+    const { tab, semana } = await searchParams
     // "Hoy" acá es el día lógico: si son las 01:30, el cierre sigue siendo
     // el del día anterior. Antes el sistema ya estaba en el día siguiente y
     // el cierre quedaba imposible de hacer.
     const appDay = await getAppDay()
     const today = appDay.date
-    const weekStart = await getWeekStart()
+    // ?semana=AAAA-MM-DD: el lunes se revisa la semana que terminó, no la que empieza.
+    const weekStart = await getWeekStart(semana && /^\d{4}-\d{2}-\d{2}$/.test(semana) ? semana : undefined)
 
-    const [ritual, ritualStats, dayPlan, tomorrowPlan, weeklyPlan, recentExpenses] = await Promise.all([
+    const [ritual, ritualStats, dayPlan, tomorrowPlan, weeklyPlan, recentExpenses, staleTasks] = await Promise.all([
         getEveningRitual(today).catch(() => null),
         getEveningRitualStats().catch(() => EMPTY_RITUAL_STATS),
         getDayPlan(today).catch(() => EMPTY_PLAN),
         getDayPlan(addDaysToDateStr(today, 1)).catch(() => EMPTY_PLAN),
         getWeeklyReview(weekStart).catch(() => null),
-        getExpenseHistory(3).catch(() => null)
+        getExpenseHistory(3).catch(() => null),
+        getStaleTasks().catch(() => [])
     ])
 
     // Lo gastado en el día que se está cerrando, para no irse a dormir sin cargarlo.
@@ -52,6 +54,7 @@ export default async function CierrePage({
             initialTab={tab === 'semana' ? 'semana' : 'dia'}
             appDay={appDay}
             daySpend={daySpend}
+            staleTasks={staleTasks}
         />
     )
 }

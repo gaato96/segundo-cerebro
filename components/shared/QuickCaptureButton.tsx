@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { Mic, MicOff, Loader2, X, Check, CornerDownLeft } from 'lucide-react'
 import { captureItem, type CaptureKind } from '@/lib/actions/capture'
+import { enqueueCapture, isNetworkError } from '@/lib/captureQueue'
 import { parseQuick } from '@/lib/nlParse'
 import { getLocalDateStr, cn } from '@/lib/utils'
 
@@ -145,10 +146,29 @@ export function QuickCaptureButton() {
         }
         setSaving(true)
         setError('')
-        const res = await captureItem({ text, kind: kind || 'inbox', source: voiceUsed ? 'voice' : 'keyboard' })
+        const item = { text, kind: kind || 'inbox', source: voiceUsed ? 'voice' : 'keyboard' } as const
+        let res: Awaited<ReturnType<typeof captureItem>> | null = null
+        let offline = typeof navigator !== 'undefined' && !navigator.onLine
+        if (!offline) {
+            try {
+                res = await captureItem(item)
+            } catch (e) {
+                if (!isNetworkError(e)) {
+                    setSaving(false)
+                    return setError('No se pudo guardar. Probá de nuevo.')
+                }
+                offline = true
+            }
+        }
         setSaving(false)
-        if (!res.ok) return setError(res.error)
-        setToast({ label: res.data.label, url: res.data.url })
+        if (offline) {
+            // Sin señal: queda en el dispositivo y se sube sola al volver.
+            enqueueCapture(item)
+            setToast({ label: 'sin conexión, se sube solo al volver la señal', url: '' })
+        } else {
+            if (!res || !res.ok) return setError(res && !res.ok ? res.error : 'No se pudo guardar.')
+            setToast({ label: res.data.label, url: res.data.url })
+        }
         setText('')
         setKind(null)
         setVoiceUsed(false)
@@ -272,7 +292,7 @@ export function QuickCaptureButton() {
             <AnimatePresence>
                 {toast && (
                     <motion.a
-                        href={toast.url}
+                        href={toast.url || undefined}
                         initial={{ opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 16 }}
