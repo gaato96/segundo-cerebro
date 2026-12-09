@@ -19,9 +19,8 @@ export async function getTodayData() {
     if (!user) return null
     const uid = user.id
 
-    await syncRecurringTasks(uid)
-
-    const appDay = await getAppDay()
+    // Independientes entre sí: el día lógico no depende de las recurrentes.
+    const [, appDay] = await Promise.all([syncRecurringTasks(uid), getAppDay()])
     const today = appDay.date
     const weekAgo = addDaysToDateStr(today, -6)
     const monthYear = getLocalMonthYearStr()

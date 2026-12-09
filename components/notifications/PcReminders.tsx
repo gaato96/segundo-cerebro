@@ -2,8 +2,42 @@
 
 import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
-import { getTodayReminders } from '@/lib/actions/notifications'
-import type { DueReminder } from '@/lib/reminders'
+import { createClient } from '@/lib/supabase/client'
+import { buildTodayReminders, type DueReminder } from '@/lib/reminders'
+import { getLocalDateStr } from '@/lib/utils'
+
+/**
+ * Misma lista que la server action getTodayReminders, pero directo a Supabase
+ * (las reglas RLS filtran por usuario). Como server action se metía en la cola
+ * de Next: al volver a la pestaña o cambiar de sección, la navegación esperaba
+ * a que terminara.
+ */
+async function getTodayReminders(): Promise<{ today: string; reminders: DueReminder[] }> {
+    const supabase = createClient()
+    const today = getLocalDateStr()
+    const [prefsRes, tasksRes, habitsRes, logsRes] = await Promise.all([
+        supabase.from('notification_prefs').select('enabled, item_reminders').maybeSingle(),
+        supabase.from('tasks')
+            .select('id, title, status, due_date, planned_date, reminder_time, is_recurring, recurring_parent_id, parent_task_id')
+            .in('status', ['Todo', 'InProgress'])
+            .not('reminder_time', 'is', null),
+        supabase.from('habits')
+            .select('id, title, is_active, reminder_time, frequency_type, frequency_days')
+            .eq('is_active', true)
+            .not('reminder_time', 'is', null),
+        supabase.from('habit_logs')
+            .select('habit_id')
+            .gte('completed_at', `${today}T00:00:00-03:00`)
+    ])
+    if (tasksRes.error) throw tasksRes.error
+    const prefs = prefsRes.data as { enabled?: boolean; item_reminders?: boolean } | null
+    if (prefs && (prefs.enabled === false || prefs.item_reminders === false)) return { today, reminders: [] }
+    const done = new Set((logsRes.data || []).map((l: any) => l.habit_id))
+    return {
+        today,
+        reminders: buildTodayReminders(tasksRes.data || [], habitsRes.error ? [] : (habitsRes.data as any[]) || [], done, today)
+    }
+}
 
 /**
  * Vigilante de recordatorios para la PC.

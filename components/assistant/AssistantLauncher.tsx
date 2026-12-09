@@ -4,9 +4,17 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MessageCircleHeart, X, Maximize2, Loader2, Sun, Plus } from 'lucide-react'
 import Link from 'next/link'
-import { AssistantChat, type ChatMessage } from './AssistantChat'
+import dynamic from 'next/dynamic'
+import type { ChatMessage } from './AssistantChat'
 import { getDailyBriefing, getSessionMessages } from '@/lib/actions/assistant'
 import type { PersonaId } from '@/lib/assistantPersonas'
+
+// El chat (con react-markdown) solo se descarga al abrir el panel: antes
+// viajaba en el JS de todas las pantallas aunque nunca se abriera.
+const AssistantChat = dynamic(() => import('./AssistantChat').then(m => m.AssistantChat), {
+    ssr: false,
+    loading: () => <div className="flex flex-1 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+})
 
 const STORAGE_KEY = 'sc_assistant_persona'
 const SESSION_KEY = 'sc_assistant_session'

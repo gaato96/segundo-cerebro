@@ -284,8 +284,16 @@ export async function syncRecurringTasks(userId?: string, force = false) {
     if (!force && lastSyncByUser.get(currentUserId) === todayStr) return
     lastSyncByUser.set(currentUserId, todayStr)
 
-    // Todo en lote: antes eran 3-4 consultas seguidas por cada plantilla, y con
-    // diez recurrentes la primera carga del día tardaba varios segundos.
+    // Todo en lote y en paralelo: las tareas atascadas no dependen de las
+    // recurrentes, así que se resuelven a la vez. Esto corre en la primera
+    // carga de cada servidor nuevo, antes de pintar "Hoy".
+    await Promise.all([
+        syncTemplates(supabase, currentUserId, todayStr),
+        unstickOverdueTasks(supabase, currentUserId, todayStr)
+    ])
+}
+
+async function syncTemplates(supabase: any, currentUserId: string, todayStr: string) {
     const { data: templates } = await supabase
         .from('tasks')
         .select('*')
@@ -293,63 +301,63 @@ export async function syncRecurringTasks(userId?: string, force = false) {
         .eq('is_recurring', true)
         .is('recurring_parent_id', null)
 
-    if (templates?.length) {
-        const ids = templates.map((t: any) => t.id)
+    if (!templates?.length) return
+    const ids = templates.map((t: any) => t.id)
 
-        // 1. Las instancias pendientes que quedaron en el pasado pasan a 'Missed'
-        await supabase
+    // 1. Las instancias pendientes que quedaron en el pasado pasan a 'Missed' y
+    // 2. ¿qué plantillas ya tienen una instancia activa de hoy en adelante?
+    // Tocan fechas distintas (antes / desde hoy), así que van en paralelo.
+    const [, { data: active }] = await Promise.all([
+        supabase
             .from('tasks')
             .update({ status: 'Missed', updated_at: new Date().toISOString() })
             .eq('user_id', currentUserId)
             .in('recurring_parent_id', ids)
             .in('status', ['Todo', 'InProgress'])
-            .lt('due_date', todayStr)
-
-        // 2. ¿Qué plantillas ya tienen una instancia activa de hoy en adelante?
-        const { data: active } = await supabase
+            .lt('due_date', todayStr),
+        supabase
             .from('tasks')
             .select('recurring_parent_id')
             .eq('user_id', currentUserId)
             .in('recurring_parent_id', ids)
             .in('status', ['Todo', 'InProgress'])
             .gte('due_date', todayStr)
-        const withActive = new Set((active || []).map((a: any) => a.recurring_parent_id))
+    ])
+    const withActive = new Set((active || []).map((a: any) => a.recurring_parent_id))
 
-        // 3. Para las que no, se calcula la próxima fecha
-        const todayDate = new Date(`${todayStr}T00:00:00`)
-        const candidates = templates
-            .filter((t: any) => !withActive.has(t.id))
-            .map((t: any) => ({
-                template: t,
-                date: formatDateStr(calculateNextOccurrenceDate(
-                    todayDate, t.recurrence_type, t.recurrence_days || [], t.recurrence_interval || 1, true
-                ))
-            }))
-            .filter(c => !c.template.recurrence_end_date || c.date <= c.template.recurrence_end_date)
+    // 3. Para las que no, se calcula la próxima fecha
+    const todayDate = new Date(`${todayStr}T00:00:00`)
+    const candidates = templates
+        .filter((t: any) => !withActive.has(t.id))
+        .map((t: any) => ({
+            template: t,
+            date: formatDateStr(calculateNextOccurrenceDate(
+                todayDate, t.recurrence_type, t.recurrence_days || [], t.recurrence_interval || 1, true
+            ))
+        }))
+        .filter((c: any) => !c.template.recurrence_end_date || c.date <= c.template.recurrence_end_date)
 
-        if (candidates.length) {
-            // Evita duplicar una instancia que ya existe para esa fecha (por ejemplo, hecha hoy)
-            const { data: sameDate } = await supabase
-                .from('tasks')
-                .select('recurring_parent_id, due_date')
-                .eq('user_id', currentUserId)
-                .in('recurring_parent_id', candidates.map(c => c.template.id))
-                .in('due_date', Array.from(new Set(candidates.map(c => c.date))))
-            const taken = new Set((sameDate || []).map((r: any) => `${r.recurring_parent_id}|${String(r.due_date).slice(0, 10)}`))
-            const toCreate = candidates.filter(c => !taken.has(`${c.template.id}|${c.date}`))
+    if (!candidates.length) return
 
-            if (toCreate.length) {
-                await supabase
-                    .from('tasks')
-                    .insert(toCreate.map(c => instanceFromTemplate(c.template, currentUserId!, c.date)))
-                await Promise.all(toCreate.map(c =>
-                    supabase.from('tasks').update({ next_occurrence_date: c.date }).eq('id', c.template.id)
-                ))
-            }
-        }
-    }
+    // Evita duplicar una instancia que ya existe para esa fecha (por ejemplo, hecha hoy)
+    const { data: sameDate } = await supabase
+        .from('tasks')
+        .select('recurring_parent_id, due_date')
+        .eq('user_id', currentUserId)
+        .in('recurring_parent_id', candidates.map((c: any) => c.template.id))
+        .in('due_date', Array.from(new Set(candidates.map((c: any) => c.date))))
+    const taken = new Set((sameDate || []).map((r: any) => `${r.recurring_parent_id}|${String(r.due_date).slice(0, 10)}`))
+    const toCreate = candidates.filter((c: any) => !taken.has(`${c.template.id}|${c.date}`))
+    if (!toCreate.length) return
 
-    await unstickOverdueTasks(supabase, currentUserId, todayStr)
+    await Promise.all([
+        supabase
+            .from('tasks')
+            .insert(toCreate.map((c: any) => instanceFromTemplate(c.template, currentUserId, c.date))),
+        ...toCreate.map((c: any) =>
+            supabase.from('tasks').update({ next_occurrence_date: c.date }).eq('id', c.template.id)
+        )
+    ])
 }
 
 /**
@@ -375,17 +383,29 @@ async function unstickOverdueTasks(supabase: any, userId: string, todayStr: stri
         .not('planned_date', 'is', null)
         .lt('planned_date', todayStr)
 
-    for (const task of stuck || []) {
-        await supabase
-            .from('tasks')
-            .update({
-                planned_date: null,
-                due_date: task.due_date || task.planned_date,
-                updated_at: new Date().toISOString()
-            })
-            .eq('id', task.id)
-            .eq('user_id', userId)
+    if (!stuck?.length) return
+    const now = new Date().toISOString()
+
+    // En lote: las que ya tienen fecha límite solo se desanclan (una consulta);
+    // las que no, toman el día planificado como límite (una por fecha distinta).
+    // Antes era una actualización seguida por cada tarea.
+    const withDue = stuck.filter((t: any) => t.due_date).map((t: any) => t.id)
+    const byPlanned = new Map<string, string[]>()
+    for (const t of stuck) {
+        if (t.due_date) continue
+        const list = byPlanned.get(t.planned_date) || []
+        list.push(t.id)
+        byPlanned.set(t.planned_date, list)
     }
+
+    await Promise.all([
+        withDue.length
+            ? supabase.from('tasks').update({ planned_date: null, updated_at: now }).eq('user_id', userId).in('id', withDue)
+            : null,
+        ...Array.from(byPlanned, ([planned, ids]) =>
+            supabase.from('tasks').update({ planned_date: null, due_date: planned, updated_at: now }).eq('user_id', userId).in('id', ids)
+        )
+    ])
 }
 
 export async function getRecurringTasks() {
