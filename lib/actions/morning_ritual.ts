@@ -427,6 +427,7 @@ Reglas duras:
 - "daily_objective": si el usuario ya escribió su foco, devolvelo igual. Si no, una frase corta que resuma qué hace que hoy sea un buen día, basada en la tarea #1.
 - "warning": solo si ves algo concreto saliéndose de control en estos datos (muchas vencidas, un objetivo sin ninguna tarea). Si no, null.
 - Español rioplatense, directo, sin frases motivacionales.
+- En "reasoning" y en cada "reason" nombrá las tareas por su título o lo que tienen (vencida, objetivo), NUNCA por su número de la lista: el usuario no ve esos números.
 
 Respondé SOLO con este JSON:
 {
