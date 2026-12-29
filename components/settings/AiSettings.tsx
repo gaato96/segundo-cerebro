@@ -37,7 +37,7 @@ export function AiSettings({ spend }: { spend: AiSpend }) {
                 </dl>
             )}
             <form onSubmit={save} className="flex items-end gap-2">
-                <label className="text-sm">Tope por mes, en dólares
+                <label className="text-sm flex flex-col">Tope por mes, en dólares
                     <input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value)} className="field font-mono mt-1.5 !w-32" />
                 </label>
                 <button disabled={saving || !(value >= 0) || limit.trim() === '' || value === spend.limit} className="btn-secondary text-sm">{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Guardar'}</button>
