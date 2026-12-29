@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -45,8 +45,15 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 export function Segmented<T extends string>({ value, onChange, options, className }: {
     value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number | string; icon?: any }[]; className?: string
 }) {
+    const ref = useRef<HTMLDivElement>(null)
+    // En el celu la opción elegida puede quedar fuera de la vista: se centra.
+    useEffect(() => {
+        const box = ref.current
+        const el = box?.querySelector<HTMLElement>('[aria-selected="true"]')
+        if (box && el && box.scrollWidth > box.clientWidth) box.scrollLeft += el.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - el.offsetWidth) / 2
+    }, [value])
     return (
-        <div className={cn('inline-flex max-w-full overflow-x-auto no-scrollbar gap-1 p-1 rounded-xl bg-card border border-hairline', className)} role="tablist">
+        <div ref={ref} className={cn('inline-flex max-w-full overflow-x-auto no-scrollbar gap-1 p-1 rounded-xl bg-card border border-hairline', className)} role="tablist">
             {options.map(o => (
                 <button key={o.id} role="tab" aria-selected={value === o.id} onClick={() => onChange(o.id)}
                     className={cn('h-9 px-3 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors shrink-0', value === o.id ? 'bg-raised text-foreground' : 'text-muted-foreground hover:text-foreground')}>
