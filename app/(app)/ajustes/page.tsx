@@ -64,7 +64,7 @@ export default async function AjustesPage() {
                 />
             </Section>
 
-            {spend && <Section title="Inteligencia artificial" hint="Todo el sistema usa Gemini 4 Hydrogen, de Google. Es pago por uso.">
+            {spend && <Section title="Inteligencia artificial" hint="El sistema usa Gemini 4 Hydrogen, de Google, y uno más barato para tareas simples como clasificar el Inbox. Es pago por uso.">
                 <AiSettings spend={spend} />
             </Section>}
 

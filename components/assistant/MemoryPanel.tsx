@@ -32,7 +32,7 @@ export function MemoryPanel() {
         <div>
             <p className="text-sm text-muted-foreground max-w-[60ch]">Esto lo tiene presente en todas las charlas, pasen los meses que pasen. Va sumando solo cuando le contás algo importante; vos podés agregar o borrar lo que quieras.</p>
             <form className="flex gap-2 mt-5" onSubmit={async e => { e.preventDefault(); if (text.trim() && await run('add', () => addMemory(text))) setText('') }}>
-                <input value={text} onChange={e => setText(e.target.value)} maxLength={400} aria-label="Algo para recordar" placeholder="Ej: los martes juego al fútbol a la noche" className="flex-1 min-w-0 h-11 rounded-xl bg-raised border border-hairline px-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400/50" />
+                <input value={text} onChange={e => setText(e.target.value)} maxLength={400} aria-label="Algo para recordar" placeholder="Ej: los martes juego al fútbol a la noche" className="field flex-1 min-w-0" />
                 <button disabled={!text.trim() || !!busy} className="btn-secondary text-sm">{busy === 'add' ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Recordar'}</button>
             </form>
             <button onClick={() => run('learn', learnFromHistory, n => n ? `Sumé ${n} ${n === 1 ? 'recuerdo' : 'recuerdos'}. Revisalos y borrá lo que no va.` : 'No encontré nada nuevo para recordar.')} disabled={!!busy} className="btn-secondary text-sm mt-3">
