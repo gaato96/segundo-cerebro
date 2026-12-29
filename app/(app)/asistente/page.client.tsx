@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowRight, Loader2, Plus, Sun, Trash2 } from 'lucide-react'
 import { AssistantChat, type ChatMessage } from '@/components/assistant/AssistantChat'
 import { ContextProfileForm } from '@/components/assistant/ContextProfileForm'
+import { MemoryPanel } from '@/components/assistant/MemoryPanel'
 import { getPersona, type PersonaId } from '@/lib/assistantPersonas'
 import { getSessionMessages, deleteAssistantSession, getDailyBriefing, previewBrainSnapshot } from '@/lib/actions/assistant'
 import type { TodayData } from '@/lib/actions/today'
@@ -19,7 +20,7 @@ export function AsistentePageClient({ initialSessions, initialContext, today }: 
     const [sessionId, setSessionId] = useState<string | null>(null)
     const [messages, setMessages] = useState<ChatMessage[]>([])
     const [persona, setPersona] = useState<PersonaId>('terapeuta')
-    const [tab, setTab] = useState<'chat' | 'perfil' | 'contexto'>('chat')
+    const [tab, setTab] = useState<'chat' | 'perfil' | 'memoria' | 'contexto'>('chat')
     const [loading, setLoading] = useState(false)
     const [briefing, setBriefing] = useState<ChatMessage | null>(null)
     const [briefingLoading, setBriefingLoading] = useState(false)
@@ -39,7 +40,7 @@ export function AsistentePageClient({ initialSessions, initialContext, today }: 
             const msgs = await getSessionMessages(s.id)
             setSessionId(s.id)
             setPersona(s.persona)
-            setMessages(msgs.map((m: any) => ({ id: m.id, role: m.role, content: m.content, persona: m.persona })))
+            setMessages(msgs.map((m: any) => ({ id: m.id, role: m.role, content: m.content, persona: m.persona, actions: m.actions })))
             setBriefing(null)
             setChatKey(k => k + 1)
         } finally { setLoading(false) }
@@ -74,15 +75,16 @@ export function AsistentePageClient({ initialSessions, initialContext, today }: 
 
     return (
         <PageShell wide>
-            <PageHeader label="Hoy · asistencia" title="Copiloto" subtitle="Pensá en voz alta, despejá dudas y convertí la respuesta en una tarea."
+            <PageHeader label="Hoy · asistencia" title="Copiloto" subtitle="Pensá en voz alta o pedile que haga algo: propone, vos confirmás."
                 actions={<><button onClick={brief} disabled={briefingLoading} className="btn-secondary text-sm">{briefingLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sun className="w-4 h-4" />} Briefing</button><button onClick={fresh} className="btn-secondary text-sm"><Plus className="w-4 h-4" /> Nueva charla</button></>} />
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
                 <div className="lg:col-span-8 min-w-0">
-                    <Segmented value={tab} onChange={v => { setTab(v); if (v === 'contexto' && !snapshot) loadSnapshot() }} options={[{ id: 'chat', label: 'Conversación' }, { id: 'perfil', label: 'Sobre mí' }, { id: 'contexto', label: 'Qué está viendo' }]} />
+                    <Segmented value={tab} onChange={v => { setTab(v); if (v === 'contexto' && !snapshot) loadSnapshot() }} options={[{ id: 'chat', label: 'Conversación' }, { id: 'perfil', label: 'Sobre mí' }, { id: 'memoria', label: 'Memoria' }, { id: 'contexto', label: 'Qué está viendo' }]} />
                     <div className={cn('h-[calc(100dvh-330px)] min-h-[460px] max-w-[760px]', tab !== 'chat' && 'hidden')}>
                         {loading ? <p className="py-10 text-sm text-muted-foreground flex gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Abriendo la charla…</p> : <AssistantChat key={chatKey} sessionId={sessionId} persona={persona} initialMessages={messages} injectedMessage={briefing} onPersonaChange={setPersona} onMessagesChange={setMessages} onSessionCreated={id => { setSessionId(id); setSessions(p => [{ id, persona, title: 'Nueva conversación' }, ...p]) }} />}
                     </div>
                     {tab === 'perfil' && <div className="max-w-[760px] mt-6"><ContextProfileForm initial={initialContext} /></div>}
+                    {tab === 'memoria' && <div className="max-w-[760px] mt-6"><MemoryPanel /></div>}
                     {tab === 'contexto' && <div className="mt-6"><p className="text-sm text-muted-foreground max-w-[65ch] mb-3">Esto es lo que lee de tu sistema antes de cada respuesta. Se manda al modelo de IA para poder contestarte. <button onClick={loadSnapshot} className="underline underline-offset-4">Actualizar</button></p><pre className="rounded-2xl bg-card border border-hairline p-5 text-xs whitespace-pre-wrap max-h-[65vh] overflow-y-auto font-mono leading-relaxed">{snapshot}</pre></div>}
                 </div>
                 <aside className="lg:col-span-4 min-w-0 space-y-4">

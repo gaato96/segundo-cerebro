@@ -220,7 +220,7 @@ REGLAS CRÍTICAS PARA LOS OBJETIVOS:
 
     const userPrompt = `Genera un reto realista y divertido para ${params.game} con el equipo "${params.teamName}" ${params.league ? `de la liga ${params.league}` : ''} ${params.country ? `(${params.country})` : ''}.`
 
-    const resultText = await generateText(userPrompt, { system: systemPrompt, json: true })
+    const resultText = await generateText(userPrompt, { area: 'otros', light: true, system: systemPrompt, json: true })
 
     try {
         let cleaned = resultText.trim()
@@ -378,7 +378,7 @@ El objetivo debe:
 Devuelve SOLO JSON válido con esta estructura:
 {"text": "Texto del nuevo objetivo"}`
 
-    const resultText = await generateText(prompt, { json: true })
+    const resultText = await generateText(prompt, { area: 'otros', light: true, json: true })
 
     let newText = ''
     try {

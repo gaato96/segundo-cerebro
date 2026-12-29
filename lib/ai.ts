@@ -1,22 +1,23 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import Groq from 'groq-sdk'
+import { createClient } from '@/lib/supabase/server'
 
 /**
  * Capa única de IA para el Segundo Cerebro.
  *
- * Prueba primero Groq y después Gemini (ver providerOrder), cada uno con su
- * cadena de modelos y un tiempo máximo por intento.
+ * Todo el sistema usa Gemini 4 Hydrogen. Las tareas mecánicas (clasificar el
+ * inbox, buscar, recomendar series) van con `light`, a un modelo más barato.
+ * Groq queda de respaldo: entra si Gemini falla, si tarda demasiado o si se
+ * llegó al tope de gasto del mes (profiles.ai_budget_usd, se cambia en Ajustes).
  */
 
 // gemini-2.0-flash y gemini-1.5-flash fueron dados de baja por Google (404
 // "no longer available"): no dejarlos en la cadena, porque cada intento
 // muerto es una llamada perdida antes de llegar al modelo que sí responde.
-const GEMINI_MODELS = [
+const LIGHT_GEMINI_MODELS = [
     process.env.GEMINI_MODEL,
     'gemini-3.8-flash',
-    'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash'
+    'gemini-3.7-flash'
 ].filter(Boolean) as string[]
 
 // llama-3.3-70b-versatile pasó a ser solo para cuentas enterprise de Groq;
@@ -29,10 +30,8 @@ const GROQ_MODELS = [
 ].filter(Boolean) as string[]
 
 /**
- * Nivel "smart": para lo que necesita criterio o ver fotos (módulo Estilo).
- * Medido el 29/12/2026 con una foto: gemini-4-hydrogen 5,5 s, gemini-3.8-flash
- * 3,8 s, qwen3.8 en Groq 1,6 s pero con peor redacción. Groq queda de respaldo:
- * el plan gratis tiene 100 pedidos por día y 8.000 tokens por minuto.
+ * Modelo principal. Medido el 29/12/2026 con un pedido de dos acciones: Hydrogen
+ * razonando poco 3,1 s y razonando normal 5,6 s, con el mismo resultado.
  */
 const SMART_GEMINI_MODELS = [
     process.env.GEMINI_SMART_MODEL,
@@ -41,12 +40,33 @@ const SMART_GEMINI_MODELS = [
 ].filter(Boolean) as string[]
 const GROQ_VISION_MODELS = ['qwen/qwen3.8-27b']
 
+/**
+ * Dólares por millón de tokens [entrada, salida]; lo que "piensa" se cobra como
+ * salida. Groq está en el plan gratis. gemini-3.8-flash cuesta la mitad hasta el
+ * 31/12/2026: se anota el precio de 2027 para no quedarse corto.
+ */
+const PRICES: Record<string, [number, number]> = {
+    'gemini-4-hydrogen': [1.5, 7.5],
+    'gemini-3.8-flash': [1.5, 7.5],
+    'gemini-3.7-flash': [1.5, 7.5]
+}
+export function costUsd(model: string, input: number, output: number): number {
+    const [i, o] = PRICES[model] || (model.startsWith('gemini') ? [1.5, 7.5] : [0, 0])
+    return (input * i + output * o) / 1_000_000
+}
+
 export interface AIImage { mimeType: string; /** base64 sin el prefijo data: */ data: string }
 
 export interface GenerateOptions {
-    /** Usar los modelos con mejor criterio (Gemini primero). */
-    smart?: boolean
-    /** Fotos que acompañan al pedido. Implica `smart`. */
+    /** Tarea mecánica: alcanza el modelo barato. */
+    light?: boolean
+    /** Cuánto razona antes de contestar. 'low' para lo conversado: más rápido y barato. */
+    think?: 'low' | 'normal'
+    /** Parte de la app que lo pide, para el detalle de gasto. */
+    area?: string
+    /** Solo para el cron, que no tiene sesión: cliente de servicio y usuario. */
+    as?: { supabase: any; userId: string }
+    /** Fotos que acompañan al pedido. */
     images?: AIImage[]
     /** Instrucción de sistema (personalidad / rol). */
     system?: string
@@ -113,24 +133,32 @@ function readGeminiText(response: any): { text: string; reason: string } {
     return { text: '', reason: `respuesta vacia${finish ? ` (finishReason: ${finish})` : ''}` }
 }
 
-/**
- * Orden de proveedores. Por defecto Groq primero: en noviembre de 2026 medimos
- * gemini-3.8-flash en 152 s y gemini-3.7-flash en 296 s para un JSON chico
- * (3.6 y 3.5 daban error), mientras Groq respondía en 2-3 s. Gemini queda de
- * respaldo. Se puede cambiar con AI_PROVIDER_ORDER=gemini,groq.
- */
+/** Orden de proveedores: Gemini y, si no responde, Groq. Se cambia con AI_PROVIDER_ORDER. */
 function providerOrder(): ('groq' | 'gemini')[] {
-    const raw = (process.env.AI_PROVIDER_ORDER || 'groq,gemini').toLowerCase().split(',').map(s => s.trim())
+    const raw = (process.env.AI_PROVIDER_ORDER || 'gemini,groq').toLowerCase().split(',').map(s => s.trim())
     const order = raw.filter((p): p is 'groq' | 'gemini' => p === 'groq' || p === 'gemini')
-    for (const p of ['groq', 'gemini'] as const) if (!order.includes(p)) order.push(p)
+    for (const p of ['gemini', 'groq'] as const) if (!order.includes(p)) order.push(p)
     return order
 }
 
-async function tryGemini(prompt: string, options: GenerateOptions, errors: string[]): Promise<string | null> {
+/** ¿Queda presupuesto este mes? Si no se puede leer, se sigue: un control caído no frena la app. */
+async function withinBudget(db: any, userId?: string): Promise<boolean> {
+    try {
+        const { data } = await db.rpc('ai_month', userId ? { p_user: userId } : {})
+        return !data || data.limit == null || Number(data.spent) < Number(data.limit)
+    } catch { return true }
+}
+
+type LogUsage = (model: string, input: number, output: number) => Promise<void>
+
+async function tryGemini(prompt: string, options: GenerateOptions, errors: string[], log: LogUsage): Promise<string | null> {
     const {
         system, temperature = 0.7, maxOutputTokens = 2048, json = false,
-        perModelTimeoutMs = 20_000, geminiBudgetMs = 30_000, images = []
+        images = [], light = false, think = 'normal'
     } = options
+    // Un JSON largo (un plan de comidas) tarda más que una respuesta corta.
+    const perModelTimeoutMs = options.perModelTimeoutMs ?? Math.min(Math.max(20_000, maxOutputTokens * 9), 75_000)
+    const geminiBudgetMs = options.geminiBudgetMs ?? perModelTimeoutMs + 12_000
     const geminiKey = process.env.GEMINI_API_KEY
     if (!geminiKey) {
         errors.push('Gemini: falta GEMINI_API_KEY')
@@ -139,8 +167,8 @@ async function tryGemini(prompt: string, options: GenerateOptions, errors: strin
 
     const start = Date.now()
     const genAI = new GoogleGenerativeAI(geminiKey)
-    const smart = options.smart || images.length > 0
-    for (const modelName of smart ? SMART_GEMINI_MODELS : GEMINI_MODELS) {
+    const cheap = light && !images.length
+    for (const modelName of cheap ? LIGHT_GEMINI_MODELS : SMART_GEMINI_MODELS) {
         const left = geminiBudgetMs - (Date.now() - start)
         if (left < 3_000) {
             errors.push(`${modelName}: salteado, se acabó el tiempo para Gemini`)
@@ -152,17 +180,16 @@ async function tryGemini(prompt: string, options: GenerateOptions, errors: strin
                 ...(system ? { systemInstruction: system } : {}),
                 generationConfig: {
                     temperature,
-                    maxOutputTokens: smart ? maxOutputTokens + 3000 : maxOutputTokens,
-                    // Los modelos "thinking" (gemini-3.x) gastan una cantidad
-                    // variable de maxOutputTokens "pensando" antes de escribir la
-                    // respuesta. Ninguno de los usos de este módulo necesita
-                    // razonamiento visible, así que se desactiva siempre.
-                    // El nivel "smart" sí piensa: por eso pide más tokens.
-                    ...(smart ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+                    maxOutputTokens: cheap ? maxOutputTokens : maxOutputTokens + 3000,
+                    // Lo que el modelo piensa sale de maxOutputTokens: por eso el
+                    // principal pide 3000 de más y el liviano no piensa.
+                    ...(cheap ? { thinkingConfig: { thinkingBudget: 0 } } : think === 'low' ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
                     ...(json ? { responseMimeType: 'application/json' } : {})
                 } as any
             })
             const result = await withTimeout(model.generateContent([...images.map(i => ({ inlineData: i })), { text: prompt }]), Math.min(perModelTimeoutMs, left), modelName)
+            const u: any = result.response.usageMetadata || {}
+            await log(modelName, u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0))
             const { text, reason } = readGeminiText(result.response)
             if (text) return text
             errors.push(`${modelName}: ${reason}`)
@@ -173,7 +200,7 @@ async function tryGemini(prompt: string, options: GenerateOptions, errors: strin
     return null
 }
 
-async function tryGroq(prompt: string, options: GenerateOptions, errors: string[]): Promise<string | null> {
+async function tryGroq(prompt: string, options: GenerateOptions, errors: string[], log: LogUsage): Promise<string | null> {
     const { system, temperature = 0.7, maxOutputTokens = 2048, json = false, perModelTimeoutMs = 20_000, images = [] } = options
     const groqKey = process.env.GROQ_API_KEY
     if (!groqKey) {
@@ -199,6 +226,7 @@ async function tryGroq(prompt: string, options: GenerateOptions, errors: string[
                     }
                 ]
             }), perModelTimeoutMs * 2, modelName)
+            await log(modelName, completion.usage?.prompt_tokens || 0, completion.usage?.completion_tokens || 0)
             const text = completion.choices[0]?.message?.content?.trim()
             if (text) return text
             errors.push(`${modelName}: respuesta vacia`)
@@ -219,11 +247,20 @@ async function tryGroq(prompt: string, options: GenerateOptions, errors: string[
  */
 export async function generateText(prompt: string, options: GenerateOptions = {}): Promise<string> {
     const errors: string[] = []
-    const order = options.smart || options.images?.length ? (['gemini', 'groq'] as const) : providerOrder()
-    for (const provider of order) {
+    const db = options.as?.supabase ?? await createClient()
+    const userId = options.as?.userId
+    const log: LogUsage = async (model, input, output) => {
+        const { error } = await db.rpc('log_ai_usage', { p_model: model, p_area: options.area || 'otros', p_in: input, p_out: output, p_cost: costUsd(model, input, output), ...(userId ? { p_user: userId } : {}) })
+        if (error) console.error('[ai] no se anotó el gasto:', error.message)
+    }
+
+    const paid = await withinBudget(db, userId)
+    if (!paid) errors.push('Gemini: llegaste al tope de gasto en IA de este mes (se cambia en Ajustes)')
+    for (const provider of providerOrder()) {
+        if (provider === 'gemini' && !paid) continue
         const text = provider === 'groq'
-            ? await tryGroq(prompt, options, errors)
-            : await tryGemini(prompt, options, errors)
+            ? await tryGroq(prompt, options, errors, log)
+            : await tryGemini(prompt, options, errors, log)
         if (text) return text
     }
 

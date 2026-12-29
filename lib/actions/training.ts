@@ -42,7 +42,7 @@ Respondé SOLO con este JSON:
 { "summary": "3 frases sobre la lógica del plan completo", "notes": { "1": "...", "2": "...", "3": "...", "4": "...", "5": "...", "6": "...", "7": "...", "8": "...", "9": "...", "10": "...", "11": "...", "12": "..." } }`.trim()
 
     try {
-        const text = await generateText(prompt, { temperature: 0.6, maxOutputTokens: 1800, json: true })
+        const text = await generateText(prompt, { area: 'entrenamiento', temperature: 0.6, maxOutputTokens: 1800, json: true })
         const parsed = parseJSON<{ summary?: string; notes?: Record<string, string> }>(text)
         const notes = parsed.notes || {}
         return weeks.map(w => ({

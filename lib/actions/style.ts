@@ -131,7 +131,7 @@ Devolvé SOLO este JSON:
 {"name":"nombre corto en español de Argentina, ej: Chomba azul marino","category":"remera|chomba|camisa|abrigo|pantalon|bermuda|calzado|accesorio|deporte","color":"color principal","condition":"nueva|buena|gastada","use_for":"salir|casa|baja","notes":"lo que importa para combinarla o lo que se ve gastado, máximo 15 palabras"}
 
 "gastada" solo si ves cuello estirado, bolitas, decoloración, manchas o roturas. "use_for": casa si está gastada pero sirve, baja si está rota o manchada, salir si está prolija. Buzos y sweaters van en "abrigo". Las camisetas de fútbol y la ropa de entrenar van en "deporte".
-`.trim(), { images: [toImage(dataUrl)], json: true, temperature: 0.2, maxOutputTokens: 500 })
+`.trim(), { area: 'estilo', images: [toImage(dataUrl)], json: true, temperature: 0.2, maxOutputTokens: 500 })
         return cleanDraft(parseJSON(out))
     })
 }
@@ -205,7 +205,7 @@ OCASIÓN: ${occasion}. CLIMA: ${climate}.${input.note ? ` ACLARACIÓN: ${input.n
 Armá 1 a 3 looks distintos con lo que tiene. Cada look lleva una parte de arriba, una de abajo y un calzado; si le falta alguna, armalo igual con lo que hay y decilo en "missing". No fuerces combinaciones malas para llegar a tres.
 Devolvé SOLO este JSON:
 {"looks":[{"title":"3 a 5 palabras","items":[0,3],"why":"por qué funciona, una frase","details":"cómo llevarlo: arremangar, adentro o afuera, medias, cinturón. Una o dos frases","missing":"qué prenda lo mejoraría, o null"}],"tip":"un consejo de pelo, barba o cuidado de la ropa para esta ocasión, o null"}
-`.trim(), { system: VOICE, smart: true, json: true, temperature: 0.7, maxOutputTokens: 1500 })
+`.trim(), { area: 'estilo', system: VOICE, json: true, temperature: 0.7, maxOutputTokens: 1500 })
 
         const raw = parseJSON<{ looks?: any[]; tip?: string }>(out)
         const looks: Look[] = (raw.looks || []).slice(0, 3).map(l => ({
@@ -252,7 +252,7 @@ LO QUE TIENE PENDIENTE COMPRAR: ${pending.map(b => b.name).join(', ') || 'nada a
 ${dataUrl ? 'Adjuntó una foto.\n' : ''}PREGUNTA: ${q}
 
 Respondé en menos de 130 palabras. Arrancá por la respuesta. Si pregunta si comprar algo, decí sí o no, con qué prendas SUYAS combina y qué mirar del calce. Si muestra un look puesto, decí qué funciona y UN cambio concreto que haría la diferencia.
-`.trim(), { system: VOICE, smart: true, images: dataUrl ? [toImage(dataUrl)] : undefined, temperature: 0.6, maxOutputTokens: 700 })
+`.trim(), { area: 'estilo', system: VOICE, images: dataUrl ? [toImage(dataUrl)] : undefined, temperature: 0.6, maxOutputTokens: 700 })
     })
 }
 
@@ -285,7 +285,7 @@ ${JSON.stringify(base)}
 
 Ajustá la lista base a este hombre: sacá lo que ya tiene en buen estado, para salir y que le queda bien; dejá lo que tiene gastado o chico; cambiá colores si choca con lo que no le gusta. No sumes más de 3 prendas nuevas y no pases de 18 en total. Fase 1 = lo que más cambia cómo se ve hoy (es verano en Argentina entre diciembre y marzo), máximo 6. En "why" nombrá con qué prenda suya combina cuando se pueda.
 Devolvé SOLO {"list":[{"phase":1,"name":"","category":"remera|chomba|camisa|abrigo|pantalon|bermuda|calzado|accesorio","color":"","why":"","look_for":""}]}
-`.trim(), { system: VOICE, smart: true, json: true, temperature: 0.4, maxOutputTokens: 4000, perModelTimeoutMs: 35_000, geminiBudgetMs: 45_000 })
+`.trim(), { area: 'estilo', system: VOICE, json: true, temperature: 0.4, maxOutputTokens: 4000, perModelTimeoutMs: 35_000, geminiBudgetMs: 45_000 })
                 const got = (parseJSON<{ list?: any[] }>(out).list || []).slice(0, 18).map(b => ({
                     phase: [1, 2, 3].includes(Number(b.phase)) ? Number(b.phase) : 2,
                     name: text(b.name, 80) || '', category: categoryOf(b.category), color: text(b.color, 40),

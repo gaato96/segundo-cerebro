@@ -602,7 +602,7 @@ Respondé SOLO con este JSON:
   "next_step": "..."
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.5, maxOutputTokens: 2600, json: true })
+    const text = await generateText(prompt, { area: 'plata', temperature: 0.5, maxOutputTokens: 2600, json: true })
     const parsed = parseJSON<any>(text)
 
     const order = (Array.isArray(parsed.order) ? parsed.order : [])
@@ -723,7 +723,7 @@ Respondé SOLO con este JSON:
   "warning": "... o null"
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.4, maxOutputTokens: 2000, json: true })
+    const text = await generateText(prompt, { area: 'plata', temperature: 0.4, maxOutputTokens: 2000, json: true })
     const parsed = parseJSON<any>(text)
 
     let running = 0

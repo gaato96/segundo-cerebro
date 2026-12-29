@@ -254,7 +254,7 @@ Respondé SOLO con este JSON:
   ]
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.6, maxOutputTokens: 3500, json: true })
+    const text = await generateText(prompt, { area: 'objetivos', temperature: 0.6, maxOutputTokens: 3500, json: true })
     const parsed = parseJSON<{ objectives?: any[] }>(text)
 
     const suggestions: ObjectiveSuggestion[] = (parsed.objectives || []).slice(0, 3).map((o: any) => ({

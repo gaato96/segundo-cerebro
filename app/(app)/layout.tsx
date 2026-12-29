@@ -6,6 +6,9 @@ import { LazyOverlays } from '@/components/shared/LazyOverlays'
 import { RegisterSW } from '@/components/layout/RegisterSW'
 import { PcReminders } from '@/components/notifications/PcReminders'
 
+// La IA puede tardar más que el límite por defecto (un plan de comidas, por ejemplo).
+export const maxDuration = 120
+
 export default function AppLayout({
     children,
 }: {

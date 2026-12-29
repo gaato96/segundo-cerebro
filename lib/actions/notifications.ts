@@ -28,6 +28,8 @@ export interface NotificationPrefs {
     return_nudge?: boolean
     /** Avisos a la hora puesta en tareas y hábitos (migración 026). */
     item_reminders?: boolean
+    /** El Copiloto escribe primero cuando ve un patrón (migración 031). */
+    proactive?: boolean
 }
 
 export async function getPushStatus() {

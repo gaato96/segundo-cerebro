@@ -2,6 +2,8 @@ import { getPushStatus } from '@/lib/actions/notifications'
 import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { DayCutoffSettings } from '@/components/settings/DayCutoffSettings'
 import { ThemeSettings } from '@/components/settings/ThemeSettings'
+import { AiSettings } from '@/components/settings/AiSettings'
+import { getAiSpend } from '@/lib/actions/assistant_brain'
 import { getAppDay } from '@/lib/actions/day'
 import { MinimalModeToggle } from '@/components/dashboard/MinimalModeToggle'
 import { getMinimalMode } from '@/lib/actions/profile'
@@ -20,7 +22,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 export default async function AjustesPage() {
-    const [status, appDay, minimal] = await Promise.all([
+    const [status, appDay, minimal, spend] = await Promise.all([
         getPushStatus().catch(() => ({
             prefs: null,
             devices: [] as any[],
@@ -28,7 +30,8 @@ export default async function AjustesPage() {
             configured: false
         })),
         getAppDay(),
-        getMinimalMode()
+        getMinimalMode(),
+        getAiSpend().catch(() => null)
     ])
 
     return (
@@ -60,6 +63,10 @@ export default async function AjustesPage() {
                     configured={status.configured}
                 />
             </Section>
+
+            {spend && <Section title="Inteligencia artificial" hint="Todo el sistema usa Gemini 4 Hydrogen, de Google. Es pago por uso.">
+                <AiSettings spend={spend} />
+            </Section>}
 
             <Section title="Compartir al Segundo Cerebro" hint="Con la app instalada en el celular (Agregar a pantalla de inicio), aparece en el menú Compartir de cualquier app: un link, un texto o una idea caen directo al Inbox.">
                 <p className="text-xs text-muted-foreground">Si ya la tenías instalada, desinstalala y volvé a instalarla para que el celular la registre como destino.</p>

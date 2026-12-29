@@ -271,7 +271,7 @@ En máximo 120 palabras:
 Español rioplatense, corrido, sin títulos ni listas.`.trim()
 
     try {
-        return await generateText(prompt, { system, temperature: 0.6, maxOutputTokens: 500 })
+        return await generateText(prompt, { area: 'patrones', system, temperature: 0.6, maxOutputTokens: 500 })
     } catch (e: any) {
         return `No pude interpretar los datos ahora: ${e?.message}`
     }

@@ -199,7 +199,7 @@ Responde EXACTAMENTE así:
 
     try {
         const responseText = await generateText(userPrompt, {
-            system: systemPrompt,
+            area: 'comidas', system: systemPrompt,
             temperature: isSingleDay ? 0.7 : 0.4, // Más variedad si es un solo día
             json: true
         })
@@ -768,7 +768,7 @@ Asegúrate de que las recetas propuestas sean diferentes a las que ya tiene y f�
         : `Aún no he cargado recetas. Recomiéndame 3 recetas caseras populares y deliciosas para empezar mi catálogo.`
 
     try {
-        const resultText = await generateText(userPrompt, { system: systemPrompt, json: true })
+        const resultText = await generateText(userPrompt, { area: 'comidas', system: systemPrompt, json: true })
         return { data: parseJSON<any>(resultText) }
     } catch (err: any) {
         console.error('Error generando recomendaciones de recetas:', err)

@@ -210,7 +210,7 @@ Respondé la pregunta usando SOLO esta información. Reglas:
 
 Respondé SOLO con JSON: { "answer": "...", "used": [1, 2] }`
 
-        const text = await generateText(prompt, { temperature: 0.2, maxOutputTokens: 700, json: true })
+        const text = await generateText(prompt, { area: 'buscador', light: true, temperature: 0.2, maxOutputTokens: 700, json: true })
         const parsed = parseJSON<{ answer?: string; used?: number[] }>(text)
         const used = (parsed.used || []).map(n => sources[n - 1]).filter(Boolean)
 

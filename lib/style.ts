@@ -92,43 +92,48 @@ export function careStatus(lastDone: string | null, everyDays: number, today: st
 }
 
 /**
- * El estilo al que apunta, sacado de las referencias que eligió en diciembre de
- * 2026 (@alaanklein y @glammerhombres en Instagram).
+ * El estilo al que apunta. Sale de su tablero de Pinterest (85 fotos, diciembre
+ * de 2026) y de los canales que sigue (@alaanklein_ y @JoseZunigaEspanol). El
+ * tablero manda: donde un canal pide mocasines o sastrería, él usa zapatillas.
  */
 export const STYLE_GUIDE = `
-ESTILO AL QUE APUNTA: casual prolijo ("smart casual") para el día a día argentino. Nada de traje ni de marcas a la vista: buen calce, telas lisas, pocos colores que combinan entre sí.
-- Colores base: azul marino, blanco, crema, beige, verde oliva, marrón, negro, gris, celeste.
-- Looks de sus referencias:
-  · Asado: chomba azul marino + bermuda chino beige + mocasines de gamuza marrones.
-  · Pileta o quinta: camisa blanca de lino arremangada + short azul marino + sandalias de cuero marrones.
-  · Tarde o sobremesa: sweater crema + chino verde oliva + zapatillas blancas lisas.
-  · Trabajo informal: sobrecamisa negra abierta + remera blanca + jean oscuro recto + zapatillas blancas.
-  · Trabajo más formal: camisa celeste arremangada + pantalón oscuro + cinturón y zapatos de cuero.
-  · Salida: camisa verde oliva o chomba negra tejida + chino beige o azul marino + zapatillas lisas.
-- Evita: camisetas de fútbol y ropa deportiva para salir, buzos canguro deformados, estampas grandes, zapatillas de correr de colores fuertes, ojotas con medias, pantalones cargo, jeans gastados que se amontonan abajo.
-- Reglas: la costura del hombro cae en el hombro; el pantalón apenas toca el calzado; máximo tres colores por look; cinturón y calzado de cuero del mismo tono; si arriba va suelto, abajo recto (y al revés).
+ESTILO AL QUE APUNTA: elegante con zapatillas ("smart casual"). Quiere verse atractivo y arreglado sin dejar las zapatillas. NO quiere streetwear ni look urbano.
+- CALZADO: usa zapatillas todos los días. Por defecto, zapatillas bajas y lisas de cuero o símil: blancas primero, después negras, beige o grises, con suela del mismo tono y sin logos grandes. No le propongas zapatos ni mocasines salvo que la ocasión sea "Evento elegante" o que él los pida; ahí, como opción y no como condición.
+- LO QUE MÁS SE REPITE EN SU TABLERO:
+  · Camisa lisa (blanca, azul marino, celeste, verde oliva) arremangada y con uno o dos botones abiertos + chino beige o arena + zapatillas blancas.
+  · Chomba o remera ajustada al cuerpo sin apretar, en negro, azul marino, blanco u oliva + chino gris, beige o negro + zapatillas blancas.
+  · Verano: camisa manga corta o chomba oscura + bermuda beige, gris o azul marino arriba de la rodilla + zapatillas blancas y medias que no se ven.
+  · Media estación: sweater fino liso (negro, azul marino, crema) + jean azul o chino beige u oliva + zapatillas blancas.
+  · Frío: sobrecamisa, campera de jean o campera lisa abierta sobre remera blanca + pantalón oscuro + zapatillas lisas.
+  · Detalles: reloj clásico, lentes de sol, a lo sumo una pulsera o cadenita fina.
+- Colores base: blanco, negro, azul marino, beige o arena, gris, verde oliva, celeste. Máximo tres por look. Los claros abajo levantan todo el conjunto.
+- PANTALÓN CARGO O CON PUÑO: le gusta (hay varios en el tablero). Sirve solo si es liso, entallado, en beige, oliva, gris o negro, y arriba va algo prolijo (chomba, remera lisa). Para el día a día; no para una cena ni una reunión.
+- EVITA (es lo que lo lleva a urbano): buzos con capucha para salir, estampas y letras grandes, jeans con roturas, ropa oversize, joggers con tiras o logos, zapatillas de correr o de colores fuertes, gorra para salir, camisetas de fútbol.
+- REGLAS DE CALCE: la costura del hombro cae justo en el hueso (es lo único que no se arregla); pantalón recto o apenas entallado, ni chupín ni ancho; el largo apenas toca la zapatilla. Ropa barata que calza bien se ve mejor que ropa cara que no.
+- ANTES DE SALIR: ropa planchada, zapatillas limpias, camisa arremangada pareja, perfume. Cinturón liso del tono del calzado o del reloj cuando la camisa va adentro.
+- PARA COMPRAR: solo si combina con al menos tres prendas que ya tiene. Ante la duda, chomba antes que remera y tela natural (algodón, lino) antes que sintética.
 `.trim()
 
 /** Lista base: 18 prendas que combinan entre sí. La IA la ajusta a lo que ya tiene. */
 export const BASE_CAPSULE: Omit<StyleBuy, 'id' | 'price' | 'bought_at'>[] = [
-    { phase: 1, name: 'Zapatillas blancas lisas', category: 'calzado', color: 'blanco', why: 'Van con todo el resto de la lista. Es la compra que más cambia el conjunto.', look_for: 'Cuero o símil cuero, sin logos grandes ni suela de correr.' },
-    { phase: 1, name: 'Jean recto oscuro', category: 'pantalon', color: 'azul oscuro', why: 'Sirve para trabajar y para salir de noche.', look_for: 'Sin roturas ni lavados. Que apenas toque la zapatilla.' },
-    { phase: 1, name: 'Chomba azul marino', category: 'chomba', color: 'azul marino', why: 'La del look del asado. Más arreglada que una remera, igual de cómoda.', look_for: 'Cuello firme, manga hasta la mitad del bíceps, sin escudo grande.' },
-    { phase: 1, name: 'Bermuda chino beige', category: 'bermuda', color: 'beige', why: 'Reemplaza al short deportivo todo el verano.', look_for: 'Largo justo arriba de la rodilla, sin bolsillos cargo.' },
-    { phase: 1, name: 'Remera blanca lisa', category: 'remera', color: 'blanco', why: 'Sola o abajo de una camisa abierta.', look_for: 'Algodón grueso que no transparente, cuello redondo firme.' },
-    { phase: 1, name: 'Remera negra lisa', category: 'remera', color: 'negro', why: 'Con jean y zapatillas blancas ya es un look.', look_for: 'Mismo modelo que la blanca si te calza bien.' },
-    { phase: 2, name: 'Camisa celeste', category: 'camisa', color: 'celeste', why: 'Reuniones, clientes y cenas.', look_for: 'Tela Oxford, para usar arremangada. El hombro es lo único que no se arregla.' },
-    { phase: 2, name: 'Camisa blanca de lino', category: 'camisa', color: 'blanco', why: 'Verano, quinta y salidas con calor.', look_for: 'Lino o mezcla con algodón, calce suelto pero no grande.' },
-    { phase: 2, name: 'Chino verde oliva', category: 'pantalon', color: 'verde oliva', why: 'Saca del jean y va con blanco, crema, negro y azul.', look_for: 'Corte recto o apenas ajustado abajo.' },
-    { phase: 2, name: 'Bermuda azul marino', category: 'bermuda', color: 'azul marino', why: 'Segunda bermuda para alternar.', look_for: 'Mismo modelo que la beige.' },
-    { phase: 2, name: 'Mocasines de gamuza marrones', category: 'calzado', color: 'marrón', why: 'Suben de nivel la bermuda y el chino.', look_for: 'Con medias invisibles.' },
-    { phase: 2, name: 'Cinturón de cuero marrón', category: 'accesorio', color: 'marrón', why: 'Cierra el look cuando la camisa va adentro.', look_for: 'Hebilla chica, tono parecido a los mocasines.' },
-    { phase: 3, name: 'Sobrecamisa negra', category: 'abrigo', color: 'negro', why: 'Abierta sobre remera blanca: el look del programador.', look_for: 'Tela firme, largo hasta la cadera.' },
-    { phase: 3, name: 'Sweater crema', category: 'abrigo', color: 'crema', why: 'Otoño, con el chino oliva.', look_for: 'Cuello redondo, tejido liso.' },
-    { phase: 3, name: 'Sweater gris o azul marino', category: 'abrigo', color: 'gris', why: 'Va arriba de la camisa celeste.', look_for: 'Tejido fino, para poner debajo de una campera.' },
-    { phase: 3, name: 'Chino azul marino', category: 'pantalon', color: 'azul marino', why: 'El pantalón más formal sin llegar al traje.', look_for: 'Mismo corte que el oliva.' },
-    { phase: 3, name: 'Botas cortas marrones', category: 'calzado', color: 'marrón', why: 'El calzado del invierno.', look_for: 'Caña al tobillo, puntera redonda.' },
-    { phase: 3, name: 'Campera lisa oscura', category: 'abrigo', color: 'azul marino', why: 'El abrigo que se ve todos los días de frío.', look_for: 'Sin logos, largo a la cadera.' }
+    { phase: 1, name: 'Zapatillas blancas lisas', category: 'calzado', color: 'blanco', why: 'Están en casi todas las fotos de tu tablero. Van con el resto de la lista entera.', look_for: 'Bajas, de cuero o símil, suela blanca, sin logo grande ni forma de correr.' },
+    { phase: 1, name: 'Chino beige', category: 'pantalon', color: 'beige', why: 'El pantalón que más se repite en tus fotos: levanta cualquier camisa o chomba.', look_for: 'Tono arena, corte recto o apenas entallado. Que apenas toque la zapatilla.' },
+    { phase: 1, name: 'Chomba negra', category: 'chomba', color: 'negro', why: 'Más arreglada que una remera e igual de cómoda. Con el chino beige ya salís.', look_for: 'Cuello firme, manga a mitad del bíceps, sin escudo grande.' },
+    { phase: 1, name: 'Camisa blanca de lino', category: 'camisa', color: 'blanco', why: 'La primera foto de tu tablero: blanca, arremangada, con chino beige y zapatillas.', look_for: 'Lino o mezcla con algodón. El hombro tiene que calzar justo.' },
+    { phase: 1, name: 'Bermuda chino beige', category: 'bermuda', color: 'beige', why: 'Reemplaza al short deportivo todo el verano.', look_for: 'Largo justo arriba de la rodilla, sin bolsillos a los costados.' },
+    { phase: 1, name: 'Remera blanca lisa', category: 'remera', color: 'blanco', why: 'Sola con bermuda, o abajo de una camisa abierta.', look_for: 'Algodón grueso que no transparente, cuello redondo firme, al cuerpo sin apretar.' },
+    { phase: 2, name: 'Camisa azul marino', category: 'camisa', color: 'azul marino', why: 'Con chino beige y zapatillas blancas es otra de tus fotos. Sirve para una cena.', look_for: 'Lisa, para usar arremangada y con un botón abierto.' },
+    { phase: 2, name: 'Jean recto azul oscuro', category: 'pantalon', color: 'azul oscuro', why: 'Para trabajar y para salir de noche.', look_for: 'Sin roturas ni lavados claros.' },
+    { phase: 2, name: 'Chomba azul marino', category: 'chomba', color: 'azul marino', why: 'Va con el chino gris, el beige y la bermuda.', look_for: 'Mismo modelo que la negra si te calza bien.' },
+    { phase: 2, name: 'Chino gris', category: 'pantalon', color: 'gris', why: 'Combina con negro, blanco, azul marino y celeste.', look_for: 'Gris medio, corte recto o apenas entallado.' },
+    { phase: 2, name: 'Remera verde oliva', category: 'remera', color: 'verde oliva', why: 'Con bermuda azul marino, igual que en tu tablero.', look_for: 'Lisa, mismo calce que la blanca.' },
+    { phase: 2, name: 'Bermuda azul marino', category: 'bermuda', color: 'azul marino', why: 'La segunda bermuda, para alternar con la beige.', look_for: 'Mismo modelo que la beige.' },
+    { phase: 2, name: 'Camisa celeste', category: 'camisa', color: 'celeste', why: 'Reuniones, clientes y salidas con bermuda clara.', look_for: 'Tela Oxford, sin bolsillos llamativos.' },
+    { phase: 2, name: 'Reloj clásico', category: 'accesorio', color: 'plateado', why: 'Aparece en la mayoría de tus fotos y termina el look.', look_for: 'Cuadrante simple, malla de metal o de cuero. Que no sea deportivo.' },
+    { phase: 3, name: 'Sweater negro fino', category: 'abrigo', color: 'negro', why: 'Con chino beige y zapatillas blancas: está entre tus primeras fotos.', look_for: 'Cuello redondo, tejido liso, al cuerpo.' },
+    { phase: 3, name: 'Chino verde oliva', category: 'pantalon', color: 'verde oliva', why: 'Para usar con sweater crema, blanco o negro.', look_for: 'Mismo corte que el beige.' },
+    { phase: 3, name: 'Sobrecamisa oliva o gris', category: 'abrigo', color: 'verde oliva', why: 'Abierta sobre la remera blanca, con jean.', look_for: 'Tela firme, largo hasta la cadera.' },
+    { phase: 3, name: 'Campera lisa oscura', category: 'abrigo', color: 'negro', why: 'El abrigo que se ve todos los días de frío.', look_for: 'Sin logos, largo a la cadera, sin capucha.' }
 ]
 
 export const PHASES: Record<number, { label: string; hint: string }> = {

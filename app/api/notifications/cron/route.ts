@@ -5,9 +5,11 @@ import { getLocalDateStr, getLocalDayOfWeek, addDaysToDateStr } from '@/lib/util
 import { resolvePlanProgress } from '@/lib/trainingProgress'
 import { buildTodayReminders } from '@/lib/reminders'
 import { careStatus } from '@/lib/style'
+import { openChat, pickSignal, writeOpening } from '@/lib/proactive'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 /**
  * Cron de notificaciones.
@@ -113,7 +115,9 @@ export async function GET(req: NextRequest) {
     }
 
     const windowMin = Math.min(Math.max(Number(req.nextUrl.searchParams.get('window') || 15), 1), 60)
+    // dry=1 muestra qué mandaría sin mandar ni dejar rastro; force=proactive no espera a las 18:30.
     const dryRun = req.nextUrl.searchParams.get('dry') === '1'
+    const forceProactive = req.nextUrl.searchParams.get('force') === 'proactive'
 
     const supabase = createAdminClient()
     const now = localMinutesNow()
@@ -135,7 +139,7 @@ export async function GET(req: NextRequest) {
 
     for (const prefs of prefsList || []) {
         const userId = prefs.user_id
-        const due: { kind: string; refId: string; payload: PushPayload }[] = []
+        const due: { kind: string; refId: string; payload: PushPayload; prepare?: () => Promise<PushPayload> }[] = []
 
         // ---------- Datos del usuario ----------
         const q = (table: string) => supabase.from(table).select('*').eq('user_id', userId)
@@ -316,6 +320,22 @@ export async function GET(req: NextRequest) {
             })
         }
 
+        // ---------- 9. El Copiloto escribe primero ----------
+        if (prefs.proactive !== false && (forceProactive || isDue('18:30', now, windowMin))) {
+            const signal = await pickSignal(supabase, userId, today).catch(e => { console.error('[proactivo]', e); return null })
+            if (signal) due.push({
+                kind: 'proactive',
+                refId: signal.key,
+                payload: { title: signal.title, body: signal.fallback, url: '/asistente', tag: 'proactive' },
+                // La IA redacta recién cuando el aviso quedó reservado: así no se paga dos veces.
+                prepare: async () => {
+                    const body = await writeOpening(supabase, userId, signal)
+                    const chat = await openChat(supabase, userId, signal, body)
+                    return { title: signal.title, body, url: chat ? `/asistente?sesion=${chat}` : '/asistente', tag: 'proactive' }
+                }
+            })
+        }
+
         if (!due.length) continue
 
         // ---------- Envío ----------
@@ -327,6 +347,10 @@ export async function GET(req: NextRequest) {
         if (!subs?.length) continue
 
         for (const item of due) {
+            if (dryRun) {
+                report.push({ userId, kind: item.kind, dryRun: true, body: item.payload.body })
+                continue
+            }
             // Reservamos el aviso antes de mandarlo: si ya existe, otra corrida lo tomó.
             const { data: claimed } = await supabase
                 .from('notification_log')
@@ -342,19 +366,16 @@ export async function GET(req: NextRequest) {
                 .maybeSingle()
 
             if (!claimed) continue          // duplicado, ya se mandó
-            if (dryRun) {
-                report.push({ userId, kind: item.kind, dryRun: true, body: item.payload.body })
-                continue
-            }
 
-            const result = await sendPushToSubscriptions(subs, item.payload)
+            const payload = item.prepare ? await item.prepare() : item.payload
+            const result = await sendPushToSubscriptions(subs, payload)
 
             if (result.expired.length) {
                 await supabase.from('push_subscriptions').delete().in('endpoint', result.expired)
             }
             await supabase
                 .from('notification_log')
-                .update({ delivered: result.delivered })
+                .update({ delivered: result.delivered, body: payload.body })
                 .eq('id', claimed.id)
 
             report.push({

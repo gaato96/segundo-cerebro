@@ -113,7 +113,7 @@ Reglas:
 Respondé SOLO con este JSON:
 { "items": [ { "index": 0, "destination": "task", "title": "...", "description": "...", "priority": 2, "category": "Personal", "due_date": null, "event_date": null, "start_time": null, "price": null, "expense_category": null, "media_type": null, "reason": "..." } ] }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.3, maxOutputTokens: 2500, json: true })
+    const text = await generateText(prompt, { area: 'inbox', light: true, temperature: 0.3, maxOutputTokens: 2500, json: true })
     const parsed = parseJSON<{ items?: any[] }>(text)
 
     return (parsed.items || [])

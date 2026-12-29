@@ -474,7 +474,7 @@ Respondé SOLO con este JSON:
   "total_potential_saving": 0
 }`.trim()
 
-        const text = await generateText(prompt, { temperature: 0.5, maxOutputTokens: 2600, json: true })
+        const text = await generateText(prompt, { area: 'plata', temperature: 0.5, maxOutputTokens: 2600, json: true })
         const parsed = parseJSON<any>(text)
 
         const leaks = (Array.isArray(parsed.leaks) ? parsed.leaks : []).slice(0, 5).map((l: any) => ({
@@ -604,7 +604,7 @@ Respondé SOLO con este JSON:
   "warnings": ["..."]
 }`.trim()
 
-        const text = await generateText(prompt, { temperature: 0.5, maxOutputTokens: 2600, json: true })
+        const text = await generateText(prompt, { area: 'plata', temperature: 0.5, maxOutputTokens: 2600, json: true })
         const parsed = parseJSON<any>(text)
 
         const list = (v: unknown, max = 6) => (Array.isArray(v) ? v.filter(Boolean).map(String).slice(0, max) : [])

@@ -322,7 +322,7 @@ Respondé SOLO con este JSON:
   "summary": "una frase sobre el estado general del banco"
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.4, maxOutputTokens: 2500, json: true })
+    const text = await generateText(prompt, { area: 'ideas', temperature: 0.4, maxOutputTokens: 2500, json: true })
     const parsed = parseJSON<any>(text)
 
     const clamp = (n: any) => {

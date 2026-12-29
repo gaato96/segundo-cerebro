@@ -56,7 +56,7 @@ export function AssistantLauncher() {
             .then((msgs: any[]) => {
                 if (!msgs?.length) return
                 setSessionId(savedSession)
-                setMessages(msgs.map(m => ({ id: m.id, role: m.role, content: m.content, persona: m.persona })))
+                setMessages(msgs.map(m => ({ id: m.id, role: m.role, content: m.content, persona: m.persona, actions: m.actions })))
                 const last = [...msgs].reverse().find(m => m.persona)?.persona as PersonaId | undefined
                 if (last) setPersona(last)
                 setChatKey(k => k + 1)

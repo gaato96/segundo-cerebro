@@ -626,9 +626,9 @@ Respondé SOLO con este JSON:
 }`.trim()
 
         const [coreText, lifeText] = await Promise.all([
-            generateText(promptCore, { temperature: 0.6, maxOutputTokens: 4500, json: true }),
+            generateText(promptCore, { area: 'trimestre', temperature: 0.6, maxOutputTokens: 4500, json: true }),
             // Si la segunda parte falla, el plan igual sale con la estructura.
-            generateText(promptLife, { temperature: 0.7, maxOutputTokens: 3000, json: true }).catch(() => '{}')
+            generateText(promptLife, { area: 'trimestre', temperature: 0.7, maxOutputTokens: 3000, json: true }).catch(() => '{}')
         ])
         let life: any = {}
         try { life = parseJSON<any>(lifeText) } catch { life = {} }

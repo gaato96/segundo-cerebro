@@ -65,6 +65,12 @@ const TOGGLES: { key: string; label: string; desc: string; timeKey?: string; def
         desc: 'Si pasan 3 días sin que registres nada, te escribe a las 13:30 para volver con algo chico. Repite a los 5, 7 días y después una vez por semana.'
     },
     {
+        key: 'proactive',
+        label: 'El Copiloto te escribe primero',
+        desc: 'A las 18:30, si ve algo que lo merece: un vencimiento cerca, un gasto raro, el entrenamiento parado, un hábito que se cortó. Uno por día como máximo; al tocarlo se abre la charla.',
+        defaultOn: true
+    },
+    {
         key: 'overdue_tasks',
         label: 'Avisar tareas vencidas',
         desc: 'Se suma al briefing de la mañana cuando hay vencidas.'

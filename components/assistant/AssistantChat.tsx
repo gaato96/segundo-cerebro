@@ -1,13 +1,20 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { ArrowUp, Plus, Check, Loader2, Mic, MicOff } from 'lucide-react'
+import { ArrowUp, Brain, Plus, Check, Loader2, Mic, MicOff } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import { PERSONA_LIST, getPersona, type PersonaId } from '@/lib/assistantPersonas'
 import { sendAssistantMessage, createTaskFromAssistant } from '@/lib/actions/assistant'
 import { cn } from '@/lib/utils'
+import { ActionCards } from './ActionCards'
+import type { AssistantAction } from '@/lib/assistantActions'
 
-export interface ChatMessage { id: string; role: string; content: string; persona?: string | null }
+export interface ChatMessage {
+    id: string; role: string; content: string; persona?: string | null
+    /** Lo que propone hacer. Con acciones, `id` es siempre el del mensaje guardado. */
+    actions?: AssistantAction[] | null
+    remembered?: string[]
+}
 
 interface Props {
     sessionId?: string | null
@@ -56,7 +63,7 @@ export function AssistantChat({ sessionId, persona, initialMessages = [], onPers
         setLoading(true)
         try {
             const res = await sendAssistantMessage({ sessionId, persona, message: text })
-            setMessages(prev => [...prev, { id: `local-${Date.now()}-a`, role: 'assistant', content: res.reply, persona }])
+            setMessages(prev => [...prev, { id: res.messageId || `local-${Date.now()}-a`, role: 'assistant', content: res.reply, persona, actions: res.actions, remembered: res.remembered }])
             if (!sessionId && res.sessionId) onSessionCreated?.(res.sessionId)
         } catch (err: any) {
             setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'assistant', content: `No pude responder: ${err?.message || 'error desconocido'}. Reintentá en unos segundos.` }])
@@ -103,7 +110,7 @@ export function AssistantChat({ sessionId, persona, initialMessages = [], onPers
                     <div>
                         <p className="label-caps">{p.label}</p>
                         <p className="text-xl font-semibold mt-1 max-w-[30ch]">{p.tagline}</p>
-                        <p className="text-sm text-muted-foreground mt-2 max-w-[55ch]">Ya tengo a la vista tus tareas, hábitos, plata, comidas, entrenamientos y journal.</p>
+                        <p className="text-sm text-muted-foreground mt-2 max-w-[55ch]">Ya tengo a la vista tus tareas, hábitos, plata, comidas, entrenamientos y diario. También puedo anotar gastos, agendar o mover tareas: pedímelo y vos confirmás.</p>
                         <div className="mt-6 divide-y divide-hairline border-y border-hairline">{p.openers.map(o => <button key={o} onClick={() => send(o)} className="w-full text-left text-sm py-3 text-muted-foreground hover:text-foreground">{o}</button>)}</div>
                     </div>
                 )}
@@ -113,7 +120,9 @@ export function AssistantChat({ sessionId, persona, initialMessages = [], onPers
                     <div key={m.id}>
                         <p className="label-caps !text-[10px] mb-2">{getPersona((m.persona || persona) as PersonaId).label}</p>
                         <div className="prose-note text-[15px] leading-relaxed max-w-[65ch]"><ReactMarkdown>{m.content}</ReactMarkdown></div>
-                        {m.content.length > 40 && !m.id.startsWith('err') && <button onClick={() => makeTask(m.id, m.content)} disabled={savedTasks.has(m.id)} className="mt-2 min-h-[36px] text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 disabled:text-emerald-300">{savedTasks.has(m.id) ? <><Check className="w-3.5 h-3.5" /> Tarea creada</> : <><Plus className="w-3.5 h-3.5" /> Convertir en tarea</>}</button>}
+                        {!!m.actions?.length && <ActionCards messageId={m.id} actions={m.actions} onChange={actions => setMessages(prev => prev.map(x => x.id === m.id ? { ...x, actions } : x))} />}
+                        {!!m.remembered?.length && <p className="mt-2 text-xs text-muted-foreground flex gap-1.5 max-w-[65ch]"><Brain className="w-3.5 h-3.5 shrink-0 mt-px" /> <span>Lo voy a recordar: {m.remembered.join(' ')}</span></p>}
+                        {!m.actions?.length && m.content.length > 40 && !m.id.startsWith('err') && <button onClick={() => makeTask(m.id, m.content)} disabled={savedTasks.has(m.id)} className="mt-2 min-h-[36px] text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 disabled:text-emerald-300">{savedTasks.has(m.id) ? <><Check className="w-3.5 h-3.5" /> Tarea creada</> : <><Plus className="w-3.5 h-3.5" /> Convertir en tarea</>}</button>}
                     </div>
                 ))}
                 {loading && <p role="status" className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Leyendo tu Segundo Cerebro…</p>}

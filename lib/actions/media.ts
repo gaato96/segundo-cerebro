@@ -252,7 +252,7 @@ Intenta que las recomendaciones sean variadas y de alta calidad.`
 
     let resultText = ''
     try {
-        resultText = await generateText(userPrompt, { system: systemPrompt, json: true })
+        resultText = await generateText(userPrompt, { area: 'series y libros', light: true, system: systemPrompt, json: true })
     } catch (e: any) {
         console.error('Error generando recomendaciones de media:', e)
         return { error: e?.message || 'No se pudieron generar recomendaciones.' }

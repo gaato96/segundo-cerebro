@@ -208,7 +208,7 @@ Respondé SOLO con este JSON:
   "un_cambio": "el unico cambio de sistema a probar, con criterio de exito"
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.6, maxOutputTokens: 1200, json: true })
+    const text = await generateText(prompt, { area: 'revisión semanal', temperature: 0.6, maxOutputTokens: 1200, json: true })
     const review = parseJSON<any>(text)
 
     const payload = { ...review, generated_at: new Date().toISOString(), summary }

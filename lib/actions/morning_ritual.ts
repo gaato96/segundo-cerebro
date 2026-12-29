@@ -437,7 +437,7 @@ Respondé SOLO con este JSON:
   "warning": null
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.4, maxOutputTokens: 1200, json: true })
+    const text = await generateText(prompt, { area: 'plan del día', temperature: 0.4, maxOutputTokens: 1200, json: true })
     const parsed = parseJSON<any>(text)
 
     const seen = new Set<string>()

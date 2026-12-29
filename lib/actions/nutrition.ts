@@ -241,7 +241,7 @@ Respondé EXCLUSIVAMENTE con un JSON válido estructurado exactamente así:
 
     try {
         console.log('[nutrition] Generando plan mensual con IA...')
-        const responseText = await generateText(prompt, { temperature: 0.8, maxOutputTokens: 8192, json: true })
+        const responseText = await generateText(prompt, { area: 'comidas', temperature: 0.8, maxOutputTokens: 8192, json: true })
         console.log('[nutrition] Respuesta recibida, largo:', responseText.length)
         const parsed = parseJSON<any>(responseText)
 
@@ -416,7 +416,7 @@ Respondé SOLO con JSON válido con este formato exacto:
 `
 
     try {
-        const responseText = await generateText(prompt, { temperature: 0.8, json: true })
+        const responseText = await generateText(prompt, { area: 'comidas', temperature: 0.8, json: true })
         const newMeal = parseJSON<any>(responseText)
 
         const updatedPlanData = { ...plan.plan_data }
@@ -551,7 +551,7 @@ export async function chatWithNutritionist(userMessage: string) {
     promptContext += `\nUsuario: ${userMessage}\nNutricionista:`
 
     const replyText = await generateText(promptContext, {
-        system: SYSTEM_PROMPT_NUTRITIONIST,
+        area: 'comidas', system: SYSTEM_PROMPT_NUTRITIONIST,
         temperature: 0.8,
         maxOutputTokens: 1200
     })

@@ -300,7 +300,7 @@ Respondé SOLO con este JSON:
   ]
 }`.trim()
 
-    const text = await generateText(prompt, { temperature: 0.7, maxOutputTokens: 2000, json: true })
+    const text = await generateText(prompt, { area: 'hábitos', temperature: 0.7, maxOutputTokens: 2000, json: true })
     const parsed = parseJSON<{ habits?: any[] }>(text)
 
     const suggestions = (parsed.habits || []).slice(0, 4).map((h: any) => ({
