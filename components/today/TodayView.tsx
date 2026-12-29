@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Focus, ArrowRight, Plus, Inbox, Moon, CalendarCheck2, Target, BookOpen } from 'lucide-react'
 import { updateTaskStatus } from '@/lib/actions/tasks'
+import { logCare } from '@/lib/actions/style'
 import { toggleHabitToday, type TodayData, type CycleStep } from '@/lib/actions/today'
 import { Check, Panel, SectionLabel } from '@/components/ui/kit'
 import { CopilotFocus } from '@/components/today/CopilotFocus'
@@ -45,9 +46,10 @@ export function TodayView({ data, minimal }: { data: TodayData; minimal?: boolea
     const [focus, setFocus] = useState(data.focusTasks)
     const [others, setOthers] = useState(data.otherTasks)
     const [habits, setHabits] = useState(data.habits)
+    const [care, setCare] = useState(data.care)
     const [now, setNow] = useState<number | null>(null)
 
-    useEffect(() => { setFocus(data.focusTasks); setOthers(data.otherTasks); setHabits(data.habits) }, [data])
+    useEffect(() => { setFocus(data.focusTasks); setOthers(data.otherTasks); setHabits(data.habits); setCare(data.care) }, [data])
     useEffect(() => {
         setNow(nowMinutes())
         const id = setInterval(() => setNow(nowMinutes()), 60_000)
@@ -82,6 +84,13 @@ export function TodayView({ data, minimal }: { data: TodayData; minimal?: boolea
         setHabits(prev => prev.map(x => (x.id === id ? { ...x, done_today: value, week: [...x.week.slice(0, 6), value] } : x)))
         const res = await toggleHabitToday(id, value)
         if (res.error) setHabits(prev => prev.map(x => (x.id === id ? { ...x, done_today: !value } : x)))
+    }
+
+    async function doneCare(id: string) {
+        const before = care
+        setCare(prev => prev.filter(c => c.id !== id))
+        const res = await logCare(id, true).catch(() => null)
+        if (!res?.ok) setCare(before)
     }
 
     // Línea del día: eventos con hora + tareas con bloque.
@@ -317,6 +326,21 @@ export function TodayView({ data, minimal }: { data: TodayData; minimal?: boolea
                             </div>
                         )}
                     </Panel>
+
+                    {care.length > 0 && (
+                        <Panel>
+                            <SectionLabel right={<Link href="/estilo?tab=cuidado" className="hover:text-foreground">ver todo</Link>}>Cuidado</SectionLabel>
+                            <div className="-mx-2">
+                                {care.map(c => (
+                                    <button key={c.id} onClick={() => doneCare(c.id)} className="w-full flex items-center gap-3 px-2 min-h-[44px] rounded-lg hover:bg-raised/60 text-left">
+                                        <Check done={false} />
+                                        <span className="flex-1 text-sm truncate">{c.title}</span>
+                                        <span className="text-xs text-muted-foreground shrink-0">{c.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </Panel>
+                    )}
 
                     <Panel>
                         <SectionLabel right={data.inbox.count ? `${data.inbox.count} sin procesar` : 'vacío'}>Inbox</SectionLabel>

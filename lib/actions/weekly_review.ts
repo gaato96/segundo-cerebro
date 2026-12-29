@@ -342,39 +342,3 @@ async function keepDue(supabase: any, uid: string, id: string) {
     const today = getLocalDateStr()
     return data?.due_date && String(data.due_date).slice(0, 10) < today ? { due_date: today } : {}
 }
-
-export interface WeekContext {
-    /** Metas que te pusiste en la última revisión, para tenerlas a la vista. */
-    goals: string | null
-    /** Revisión pendiente: el domingo, la de esta semana; el lunes, la de la anterior. */
-    pendingReview: { weekStart: string } | null
-}
-
-export async function getWeekContext(today: string): Promise<WeekContext> {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { goals: null, pendingReview: null }
-
-    const current = await getWeekStart(today)
-    const previous = addDaysToDateStr(current, -7)
-    const { data } = await supabase
-        .from('weekly_plans')
-        .select('week_start_date, weekly_goals, reflection, reviewed_at')
-        .eq('user_id', user.id)
-        .in('week_start_date', [previous, current])
-
-    const byWeek = new Map((data || []).map((r: any) => [String(r.week_start_date).slice(0, 10), r]))
-    const prev = byWeek.get(previous)
-    const cur = byWeek.get(current)
-    const reviewed = (r: any) => !!(r?.reflection || r?.weekly_goals)
-
-    const [y, m, d] = today.split('-').map(Number)
-    const dow = new Date(y, m - 1, d).getDay()
-    let pendingReview: WeekContext['pendingReview'] = null
-    if (dow === 0 && !reviewed(cur)) pendingReview = { weekStart: current }
-    else if (dow === 1 && !reviewed(prev)) pendingReview = { weekStart: previous }
-
-    // El domingo ya se escriben las de la semana que viene: se muestran desde ahí.
-    const goals = (dow === 0 && cur?.weekly_goals) ? cur.weekly_goals : prev?.weekly_goals || null
-    return { goals: goals ? String(goals).trim() || null : null, pendingReview }
-}

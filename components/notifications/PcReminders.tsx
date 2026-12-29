@@ -15,20 +15,20 @@ import { getLocalDateStr } from '@/lib/utils'
 async function getTodayReminders(): Promise<{ today: string; reminders: DueReminder[] }> {
     const supabase = createClient()
     const today = getLocalDateStr()
-    const [prefsRes, tasksRes, habitsRes, logsRes] = await Promise.all([
-        supabase.from('notification_prefs').select('enabled, item_reminders').maybeSingle(),
-        supabase.from('tasks')
-            .select('id, title, status, due_date, planned_date, reminder_time, is_recurring, recurring_parent_id, parent_task_id')
-            .in('status', ['Todo', 'InProgress'])
-            .not('reminder_time', 'is', null),
-        supabase.from('habits')
-            .select('id, title, is_active, reminder_time, frequency_type, frequency_days')
-            .eq('is_active', true)
-            .not('reminder_time', 'is', null),
-        supabase.from('habit_logs')
-            .select('habit_id')
-            .gte('completed_at', `${today}T00:00:00-03:00`)
-    ])
+    // De a una y sin apuro: en paralelo competían con la carga de la pantalla
+    // por las pocas conexiones de la base.
+    const prefsRes = await supabase.from('notification_prefs').select('enabled, item_reminders').maybeSingle()
+    const tasksRes = await supabase.from('tasks')
+        .select('id, title, status, due_date, planned_date, reminder_time, is_recurring, recurring_parent_id, parent_task_id')
+        .in('status', ['Todo', 'InProgress'])
+        .not('reminder_time', 'is', null)
+    const habitsRes = await supabase.from('habits')
+        .select('id, title, is_active, reminder_time, frequency_type, frequency_days')
+        .eq('is_active', true)
+        .not('reminder_time', 'is', null)
+    const logsRes = await supabase.from('habit_logs')
+        .select('habit_id')
+        .gte('completed_at', `${today}T00:00:00-03:00`)
     if (tasksRes.error) throw tasksRes.error
     const prefs = prefsRes.data as { enabled?: boolean; item_reminders?: boolean } | null
     if (prefs && (prefs.enabled === false || prefs.item_reminders === false)) return { today, reminders: [] }
@@ -174,13 +174,14 @@ export function PcReminders() {
             if (changed) saveFired(today, fired)
         }
 
-        tick()
+        const first = window.setTimeout(tick, 5000)
         const id = window.setInterval(tick, TICK_MS)
         const onFocus = () => { state.current.loadedAt = 0; tick() }
         window.addEventListener('focus', onFocus)
         window.addEventListener('sc:reminders-changed', onFocus)
         return () => {
             stopped = true
+            window.clearTimeout(first)
             window.clearInterval(id)
             window.removeEventListener('focus', onFocus)
             window.removeEventListener('sc:reminders-changed', onFocus)

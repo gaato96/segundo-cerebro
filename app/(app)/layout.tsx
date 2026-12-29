@@ -3,6 +3,7 @@ import { BottomBar } from '@/components/layout/BottomBar'
 import { TopBar, MobileHeader } from '@/components/layout/TopBar'
 import { AssistantLauncher } from '@/components/assistant/AssistantLauncher'
 import { LazyOverlays } from '@/components/shared/LazyOverlays'
+import { RegisterSW } from '@/components/layout/RegisterSW'
 import { PcReminders } from '@/components/notifications/PcReminders'
 
 export default function AppLayout({
@@ -20,6 +21,7 @@ export default function AppLayout({
                 {children}
             </main>
 
+            <RegisterSW />
             <PcReminders />
             <AssistantLauncher />
             <LazyOverlays />

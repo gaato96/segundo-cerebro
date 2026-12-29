@@ -28,7 +28,26 @@ const GROQ_MODELS = [
     'openai/gpt-oss-20b'
 ].filter(Boolean) as string[]
 
+/**
+ * Nivel "smart": para lo que necesita criterio o ver fotos (módulo Estilo).
+ * Medido el 29/12/2026 con una foto: gemini-4-hydrogen 5,5 s, gemini-3.8-flash
+ * 3,8 s, qwen3.8 en Groq 1,6 s pero con peor redacción. Groq queda de respaldo:
+ * el plan gratis tiene 100 pedidos por día y 8.000 tokens por minuto.
+ */
+const SMART_GEMINI_MODELS = [
+    process.env.GEMINI_SMART_MODEL,
+    'gemini-4-hydrogen',
+    'gemini-3.8-flash'
+].filter(Boolean) as string[]
+const GROQ_VISION_MODELS = ['qwen/qwen3.8-27b']
+
+export interface AIImage { mimeType: string; /** base64 sin el prefijo data: */ data: string }
+
 export interface GenerateOptions {
+    /** Usar los modelos con mejor criterio (Gemini primero). */
+    smart?: boolean
+    /** Fotos que acompañan al pedido. Implica `smart`. */
+    images?: AIImage[]
     /** Instrucción de sistema (personalidad / rol). */
     system?: string
     /** 0 = determinista, 1 = creativo. */
@@ -110,7 +129,7 @@ function providerOrder(): ('groq' | 'gemini')[] {
 async function tryGemini(prompt: string, options: GenerateOptions, errors: string[]): Promise<string | null> {
     const {
         system, temperature = 0.7, maxOutputTokens = 2048, json = false,
-        perModelTimeoutMs = 20_000, geminiBudgetMs = 30_000
+        perModelTimeoutMs = 20_000, geminiBudgetMs = 30_000, images = []
     } = options
     const geminiKey = process.env.GEMINI_API_KEY
     if (!geminiKey) {
@@ -120,7 +139,8 @@ async function tryGemini(prompt: string, options: GenerateOptions, errors: strin
 
     const start = Date.now()
     const genAI = new GoogleGenerativeAI(geminiKey)
-    for (const modelName of GEMINI_MODELS) {
+    const smart = options.smart || images.length > 0
+    for (const modelName of smart ? SMART_GEMINI_MODELS : GEMINI_MODELS) {
         const left = geminiBudgetMs - (Date.now() - start)
         if (left < 3_000) {
             errors.push(`${modelName}: salteado, se acabó el tiempo para Gemini`)
@@ -132,16 +152,17 @@ async function tryGemini(prompt: string, options: GenerateOptions, errors: strin
                 ...(system ? { systemInstruction: system } : {}),
                 generationConfig: {
                     temperature,
-                    maxOutputTokens,
+                    maxOutputTokens: smart ? maxOutputTokens + 3000 : maxOutputTokens,
                     // Los modelos "thinking" (gemini-3.x) gastan una cantidad
                     // variable de maxOutputTokens "pensando" antes de escribir la
                     // respuesta. Ninguno de los usos de este módulo necesita
                     // razonamiento visible, así que se desactiva siempre.
-                    thinkingConfig: { thinkingBudget: 0 },
+                    // El nivel "smart" sí piensa: por eso pide más tokens.
+                    ...(smart ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
                     ...(json ? { responseMimeType: 'application/json' } : {})
                 } as any
             })
-            const result = await withTimeout(model.generateContent(prompt), Math.min(perModelTimeoutMs, left), modelName)
+            const result = await withTimeout(model.generateContent([...images.map(i => ({ inlineData: i })), { text: prompt }]), Math.min(perModelTimeoutMs, left), modelName)
             const { text, reason } = readGeminiText(result.response)
             if (text) return text
             errors.push(`${modelName}: ${reason}`)
@@ -153,7 +174,7 @@ async function tryGemini(prompt: string, options: GenerateOptions, errors: strin
 }
 
 async function tryGroq(prompt: string, options: GenerateOptions, errors: string[]): Promise<string | null> {
-    const { system, temperature = 0.7, maxOutputTokens = 2048, json = false, perModelTimeoutMs = 20_000 } = options
+    const { system, temperature = 0.7, maxOutputTokens = 2048, json = false, perModelTimeoutMs = 20_000, images = [] } = options
     const groqKey = process.env.GROQ_API_KEY
     if (!groqKey) {
         errors.push('Groq: falta GROQ_API_KEY')
@@ -161,7 +182,7 @@ async function tryGroq(prompt: string, options: GenerateOptions, errors: string[
     }
 
     const groq = new Groq({ apiKey: groqKey })
-    for (const modelName of GROQ_MODELS) {
+    for (const modelName of images.length ? GROQ_VISION_MODELS : GROQ_MODELS) {
         try {
             const completion = await withTimeout(groq.chat.completions.create({
                 model: modelName,
@@ -170,7 +191,12 @@ async function tryGroq(prompt: string, options: GenerateOptions, errors: string[
                 ...(json ? { response_format: { type: 'json_object' as const } } : {}),
                 messages: [
                     ...(system ? [{ role: 'system' as const, content: system }] : []),
-                    { role: 'user' as const, content: prompt }
+                    {
+                        role: 'user' as const,
+                        content: images.length
+                            ? [{ type: 'text' as const, text: prompt }, ...images.map(i => ({ type: 'image_url' as const, image_url: { url: `data:${i.mimeType};base64,${i.data}` } }))]
+                            : prompt
+                    }
                 ]
             }), perModelTimeoutMs * 2, modelName)
             const text = completion.choices[0]?.message?.content?.trim()
@@ -193,7 +219,8 @@ async function tryGroq(prompt: string, options: GenerateOptions, errors: string[
  */
 export async function generateText(prompt: string, options: GenerateOptions = {}): Promise<string> {
     const errors: string[] = []
-    for (const provider of providerOrder()) {
+    const order = options.smart || options.images?.length ? (['gemini', 'groq'] as const) : providerOrder()
+    for (const provider of order) {
         const text = provider === 'groq'
             ? await tryGroq(prompt, options, errors)
             : await tryGemini(prompt, options, errors)

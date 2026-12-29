@@ -2,7 +2,7 @@ import {
     CheckSquare, Flame, DollarSign, Baby, Tv, Target, BookOpen,
     Heart, Utensils, Inbox, Sun, CalendarRange, Calendar, Sparkles,
     MessageCircleHeart, Dumbbell, Moon, LineChart, Settings, Lightbulb, LibraryBig, Compass,
-    NotebookPen, CalendarCheck2,
+    NotebookPen, CalendarCheck2, Shirt,
     type LucideIcon
 } from 'lucide-react'
 
@@ -62,7 +62,8 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Cuerpo',
         items: [
             { href: '/entrenamiento', icon: Dumbbell, label: 'Entrenamiento', short: 'Entreno' },
-            { href: '/meals/nutrition', icon: Utensils, label: 'Nutrición', match: ['/meals'] }
+            { href: '/meals/nutrition', icon: Utensils, label: 'Nutrición', match: ['/meals'] },
+            { href: '/estilo', icon: Shirt, label: 'Estilo' }
         ]
     },
     {

@@ -4,6 +4,7 @@ import { sendPushToSubscriptions, isPushConfigured, type PushPayload } from '@/l
 import { getLocalDateStr, getLocalDayOfWeek, addDaysToDateStr } from '@/lib/utils'
 import { resolvePlanProgress } from '@/lib/trainingProgress'
 import { buildTodayReminders } from '@/lib/reminders'
+import { careStatus } from '@/lib/style'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -139,7 +140,7 @@ export async function GET(req: NextRequest) {
         // ---------- Datos del usuario ----------
         const q = (table: string) => supabase.from(table).select('*').eq('user_id', userId)
 
-        const [commitRes, tasksRes, habitsRes, habitLogsRes, planRes, trainLogsRes, eveningRes] =
+        const [commitRes, tasksRes, habitsRes, habitLogsRes, planRes, trainLogsRes, eveningRes, careRes] =
             await Promise.all([
                 q('morning_ritual_logs').eq('date', today).maybeSingle(),
                 q('tasks').in('status', ['Todo', 'InProgress']),
@@ -147,7 +148,10 @@ export async function GET(req: NextRequest) {
                 q('habit_logs').gte('completed_at', `${today}T00:00:00-03:00`),
                 q('training_plans').eq('status', 'active').order('start_date', { ascending: false }).limit(1).maybeSingle(),
                 q('training_logs').limit(200),
-                q('evening_ritual_logs').eq('date', today).maybeSingle()
+                q('evening_ritual_logs').eq('date', today).maybeSingle(),
+                supabase.from('care_routines').select('id, title, every_days, reminder_time, care_logs(date)')
+                    .eq('user_id', userId).not('reminder_time', 'is', null)
+                    .order('date', { referencedTable: 'care_logs', ascending: false }).limit(1, { referencedTable: 'care_logs' })
             ])
 
         const dayPlan = commitRes.data
@@ -299,6 +303,17 @@ export async function GET(req: NextRequest) {
                     }
                 })
             }
+        }
+
+        // ---------- 8. Cuidado personal (módulo Estilo) ----------
+        for (const c of (careRes.data || []) as any[]) {
+            const status = careStatus(c.care_logs?.[0]?.date ?? null, c.every_days, today)
+            if (!status.due || !isDue(c.reminder_time, now, windowMin)) continue
+            due.push({
+                kind: 'care',
+                refId: c.id,
+                payload: { title: c.title, body: status.daysAgo ? `La última vez fue hace ${status.daysAgo} días. Tocá para marcarlo.` : 'Toca hoy. Tocá para marcarlo.', url: '/estilo?tab=cuidado', tag: `care-${c.id}` }
+            })
         }
 
         if (!due.length) continue

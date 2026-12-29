@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { getAppDay } from '@/lib/actions/day'
 import { syncRecurringTasks } from '@/lib/actions/tasks'
-import { addDaysToDateStr, getLocalMonthYearStr, isHabitScheduledForDate, getLocalHour } from '@/lib/utils'
+import { addDaysToDateStr, getLocalDateStr, isHabitScheduledForDate, getLocalHour } from '@/lib/utils'
+import { planningQuarter } from '@/lib/quarter'
+import { weekContext, replanNudge } from '@/lib/todayContext'
+import { careStatus } from '@/lib/style'
 
 /**
  * Todo lo que necesita la pantalla "Hoy" en una sola ida a la base.
@@ -17,55 +20,42 @@ export async function getTodayData() {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return null
-    const uid = user.id
 
-    // Independientes entre sí: el día lógico no depende de las recurrentes.
-    const [, appDay] = await Promise.all([syncRecurringTasks(uid), getAppDay()])
-    const today = appDay.date
-    const weekAgo = addDaysToDateStr(today, -6)
-    const monthYear = getLocalMonthYearStr()
+    // Una sola consulta (función today_bundle, migración 030). Con más de 20 en
+    // paralelo y la base en reposo, Supabase tardaba 2 a 5 segundos.
+    const load = async () => {
+        const target = planningQuarter(getLocalDateStr())
+        const { data, error } = await supabase.rpc('today_bundle', { p_year: target.year, p_quarter: target.quarter })
+        if (error) throw new Error(error.message)
+        return data as any
+    }
+    let b = await load()
+    if (!b) return null
+    // Una vez por día: genera las tareas recurrentes y vuelve a leer.
+    if (b.last_sync !== b.calendar_date) {
+        await syncRecurringTasks(user.id)
+        b = await load()
+    }
 
-    const [
-        logRes, tasksRes, eventsRes, habitsRes, habitLogsRes, inboxRes, inboxCountRes,
-        monthRes, todaySpendRes, bookRes, eveningRes, objectivesRes
-    ] = await Promise.all([
-        supabase.from('morning_ritual_logs').select('*').eq('user_id', uid).eq('date', today).maybeSingle(),
-        supabase.from('tasks').select('*').eq('user_id', uid).in('status', ['Todo', 'InProgress', 'Done'])
-            .or(`planned_date.eq.${today},and(planned_date.is.null,due_date.lte.${today})`)
-            .order('priority', { ascending: true }).limit(40),
-        supabase.from('events').select('*').eq('user_id', uid).eq('event_date', today).order('start_time', { ascending: true, nullsFirst: true }),
-        supabase.from('habits').select('*').eq('user_id', uid).eq('is_active', true).order('time_of_day'),
-        supabase.from('habit_logs').select('habit_id, completed_at').eq('user_id', uid).gte('completed_at', `${weekAgo}T00:00:00-03:00`),
-        supabase.from('mental_notes').select('id, content, created_at').eq('user_id', uid).eq('is_processed', false).order('created_at', { ascending: false }).limit(2),
-        supabase.from('mental_notes').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('is_processed', false),
-        supabase.from('finances').select('type, amount').eq('user_id', uid).eq('month_year', monthYear),
-        supabase.from('finances').select('amount').eq('user_id', uid).eq('type', 'Variable').eq('occurred_on', today),
-        supabase.from('books').select('id, title, author, cover, current_page, page_count, progress_updated_at').eq('user_id', uid).eq('status', 'reading').order('progress_updated_at', { ascending: false }).limit(1),
-        supabase.from('evening_ritual_logs').select('id').eq('user_id', uid).eq('date', today).maybeSingle(),
-        supabase.from('objectives').select('id, title').eq('user_id', uid)
-    ])
-
-    const log = logRes.data
-    const allTasks = (tasksRes.data || []) as any[]
-    const objTitle = new Map((objectivesRes.data || []).map((o: any) => [o.id, o.title]))
+    const today: string = b.date
+    const appDay = { date: today, calendarDate: b.calendar_date as string, isAfterMidnight: today !== b.calendar_date, cutoffHour: b.cutoff as number }
+    const log = b.ritual
+    const allTasks = b.tasks as any[]
+    const objTitle = new Map<string, string>((b.objectives as any[]).map(o => [o.id, o.title]))
     const withGoal = (t: any) => ({ ...t, objective_title: t.objective_id ? objTitle.get(t.objective_id) || null : null })
 
-    // Las tareas del foco se traen aparte: pueden estar hechas o planificadas otro día.
+    // Las tareas del foco vienen aparte: pueden estar hechas o planificadas otro día.
     const focusIds: string[] = log?.mit_task_ids || []
-    let focusTasks: any[] = []
-    if (focusIds.length) {
-        const { data } = await supabase.from('tasks').select('*').eq('user_id', uid).in('id', focusIds)
-        const byId = new Map((data || []).map(t => [t.id, t]))
-        focusTasks = focusIds.map(id => byId.get(id)).filter(Boolean).map(withGoal)
-    }
+    const byId = new Map((b.focus as any[]).map(t => [t.id, t]))
+    const focusTasks: any[] = focusIds.map(id => byId.get(id)).filter(Boolean).map(withGoal)
     const focusSet = new Set(focusIds)
     const otherTasks = allTasks.filter(t => !focusSet.has(t.id) && t.status !== 'Done').map(withGoal)
 
     // Hábitos de hoy con los últimos 7 días (puntitos).
-    const logs = (habitLogsRes.data || []) as { habit_id: string; completed_at: string }[]
+    const logs = b.habit_logs as { habit_id: string; completed_at: string }[]
     const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(iso))
     const days = Array.from({ length: 7 }, (_, i) => addDaysToDateStr(today, i - 6))
-    const habits = (habitsRes.data || [])
+    const habits = (b.habits as any[])
         .filter((h: any) => isHabitScheduledForDate(h, today))
         .map((h: any) => {
             const mine = logs.filter(l => l.habit_id === h.id).map(l => dayOf(l.completed_at))
@@ -79,15 +69,15 @@ export async function getTodayData() {
             }
         })
 
-    const month = (monthRes.data || []) as { type: string; amount: number }[]
+    const month = b.month as { type: string; amount: number }[]
     const income = month.filter(f => f.type === 'Income').reduce((s, f) => s + Number(f.amount), 0)
     const expenses = month.filter(f => f.type !== 'Income').reduce((s, f) => s + Number(f.amount), 0)
-    const todaySpend = todaySpendRes.error ? null : (todaySpendRes.data || []).reduce((s: number, f: any) => s + Number(f.amount), 0)
+    const todaySpend = Number(b.spent_today)
 
     const planned = !!log?.completed_at && (!!log?.daily_objective || focusTasks.length > 0)
-    const closed = !!eveningRes.data
+    const closed = !!b.closed
     const hour = getLocalHour()
-    const inboxCount = inboxCountRes.count ?? 0
+    const inboxCount = Number(b.inbox_count)
 
     let cycle: CycleStep
     if (closed) cycle = 'cerrado'
@@ -103,11 +93,18 @@ export async function getTodayData() {
         focus: log?.daily_objective || null,
         focusTasks,
         otherTasks,
-        events: eventsRes.data || [],
+        events: b.events as any[],
         habits,
-        inbox: { count: inboxCount, latest: inboxRes.data || [] },
+        inbox: { count: inboxCount, latest: b.inbox as any[] },
         money: { todaySpend, balance: income - expenses, hasData: month.length > 0 },
-        book: bookRes.data?.[0] || null
+        book: b.book as any,
+        // Lo que toca hoy de cuidado personal (módulo Estilo).
+        care: (b.care as { id: string; title: string; every_days: number; last_done: string | null }[]).map(c => ({ ...c, ...careStatus(c.last_done, c.every_days, today) })).filter(c => c.due),
+        minimal: !!b.minimal,
+        routine: b.routine,
+        notes: b.sticky as any[],
+        week: weekContext(b.weekly, b.calendar_date),
+        nudge: replanNudge(b.review, b.last_activity, b.calendar_date)
     }
 }
 

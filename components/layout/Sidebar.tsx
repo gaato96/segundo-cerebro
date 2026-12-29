@@ -31,6 +31,8 @@ export function Sidebar() {
 
     async function signOut() {
         await createClient().auth.signOut()
+        // La copia de "Hoy" que guarda el service worker tiene tus datos.
+        if ('caches' in window) await caches.delete('sc-hoy-v1').catch(() => {})
         window.location.href = '/login'
     }
 

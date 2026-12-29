@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowRight, CalendarRange } from 'lucide-react'
-import type { WeekContext } from '@/lib/actions/weekly_review'
+import type { WeekContext } from '@/lib/todayContext'
 
 /**
  * En "Hoy": las metas que te pusiste en la última revisión semanal (para no

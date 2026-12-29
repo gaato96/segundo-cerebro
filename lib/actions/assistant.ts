@@ -6,6 +6,7 @@ import { generateText } from '@/lib/ai'
 import { buildSystemPrompt, getPersona } from '@/lib/assistantPersonas'
 import { resolvePlanProgress } from '@/lib/trainingProgress'
 import { resolveParkProgress, PARK_PLAN, PARK_TOTAL_WEEKS } from '@/lib/parkPlan'
+import { STYLE_GUIDE, careStatus, describeGarment } from '@/lib/style'
 import { quarterOf, planningQuarter } from '@/lib/quarter'
 import { dailyRatePct, dailyInterestCost, dailyToMonthlyPct, rateSource } from '@/lib/debtMath'
 import {
@@ -93,7 +94,7 @@ const MOOD_LABEL: Record<number, string> = {
 }
 const DAY_LABEL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
-export async function buildBrainSnapshot(): Promise<string> {
+export async function buildBrainSnapshot(persona?: string): Promise<string> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('Unauthorized')
@@ -361,10 +362,11 @@ export async function buildBrainSnapshot(): Promise<string> {
 
     // ---------- Parque y fútbol ----------
     // Tablas de la migración 023: si no existen, simplemente no aparecen.
-    const [parkRes, matchesRes, replanRes] = await Promise.all([
+    const [parkRes, matchesRes, replanRes, styleRes] = await Promise.all([
         q('park_logs').order('date', { ascending: false }).limit(100),
         q('football_matches').order('date', { ascending: false }).limit(6),
-        q('quarterly_reviews').order('year', { ascending: false }).order('quarter', { ascending: false }).limit(1).maybeSingle()
+        q('quarterly_reviews').order('year', { ascending: false }).order('quarter', { ascending: false }).limit(1).maybeSingle(),
+        supabase.rpc('style_bundle')
     ])
     const parkLogs = parkRes.error ? [] : (parkRes.data || [])
     const matches = matchesRes.error ? [] : (matchesRes.data || [])
@@ -378,6 +380,24 @@ export async function buildBrainSnapshot(): Promise<string> {
         }
         if (matches.length) {
             L.push(`- Últimos partidos: ${matches.map((m: any) => `${m.date} general ${m.overall}/10, aire ${m.stamina}/10${m.gassed_at_min ? `, se fundió al min ${m.gassed_at_min}` : ''}`).join(' | ')}`)
+        }
+    }
+
+    // ---------- Estilo y cuidado personal ----------
+    // El ropero completo solo lo recibe el Estilista; al resto le alcanza un resumen.
+    const style = styleRes.error ? null : styleRes.data as any
+    if (style && (style.care.length || style.garments.length)) {
+        L.push(`\n## ESTILO Y CUIDADO PERSONAL`)
+        if (style.care.length) L.push(`- Rutinas: ${style.care.map((c: any) => `${c.title} (cada ${c.every_days} d, ${careStatus(c.last_done, c.every_days, today).label})`).join(' | ')}`)
+        const pendingBuys = style.buys.filter((b: any) => !b.bought_at)
+        if (persona === 'estilista') {
+            L.push(STYLE_GUIDE)
+            const p = style.profile || {}
+            L.push(`- Sus datos: ${[p.build, p.size_top && `talle arriba ${p.size_top}`, p.size_bottom && `pantalón ${p.size_bottom}`, p.hair && `pelo ${p.hair}`, p.beard && `barba ${p.beard}`, p.skin_tone && `piel ${p.skin_tone}`, p.colors_no && `no usa ${p.colors_no}`, p.budget && `presupuesto ${money(Number(p.budget))} por mes`].filter(Boolean).join(', ') || 'sin completar (pestaña "Mis datos" de Estilo)'}`)
+            L.push(`- Ropero (${style.garments.length}):${style.garments.map((g: any) => `\n  · ${describeGarment(g)}`).join('') || ' vacío'}`)
+            if (pendingBuys.length) L.push(`- Pendiente comprar, en orden: ${pendingBuys.map((b: any) => b.name).join(', ')}`)
+        } else {
+            L.push(`- Ropero: ${style.garments.filter((g: any) => g.use_for === 'salir').length} prendas para salir de ${style.garments.length}. Le falta comprar ${pendingBuys.length} de su lista.`)
         }
     }
 
@@ -593,7 +613,7 @@ export async function sendAssistantMessage(params: {
     })
 
     const [snapshot, history, ctxProfile] = await Promise.all([
-        buildBrainSnapshot(),
+        buildBrainSnapshot(params.persona),
         getSessionMessages(sessionId),
         getAssistantContextProfile().catch(() => null)
     ])

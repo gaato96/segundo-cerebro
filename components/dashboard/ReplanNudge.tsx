@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Compass, LifeBuoy, ArrowRight, CalendarClock } from 'lucide-react'
-import type { ReplanNudge as Nudge } from '@/lib/actions/quarterly'
+import type { ReplanNudge as Nudge } from '@/lib/todayContext'
 import { cn } from '@/lib/utils'
 
 /** Aviso del dashboard: volver después de desconectarte, o planificar el trimestre. */
